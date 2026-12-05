@@ -11,6 +11,29 @@
   function net() { if (bar) bar.hidden = navigator.onLine; }
   window.addEventListener('online', net); window.addEventListener('offline', net); net();
 
+  /* ---- verrouillage automatique après inactivité ---- */
+  var lf = $('form[action="logout.php"]'), limit = Number(document.body.getAttribute('data-idle')) * 1000;
+  if (lf && limit) {
+    var last = Date.now(), locked = false;
+    var touch = function () { if (!locked) last = Date.now(); };
+    ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart', 'wheel'].forEach(function (ev) {
+      window.addEventListener(ev, touch, { passive: true, capture: true });
+    });
+    var lock = function () {
+      if (locked) return; locked = true;
+      document.documentElement.style.visibility = 'hidden';
+      var go = function () { location.replace('login.php?idle=1'); };
+      try {
+        fetch('logout.php', { method: 'POST', body: new FormData(lf), credentials: 'same-origin', keepalive: true }).then(go, go);
+        setTimeout(go, 2500);
+      } catch (e) { go(); }
+    };
+    var tick = function () { if (Date.now() - last >= limit) lock(); };
+    setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('pageshow', function (e) { if (e.persisted) tick(); });
+  }
+
   /* ---- thème clair / sombre ---- */
   var tt = $('#theme-toggle');
   function isDark() {

@@ -56,6 +56,7 @@ $csrf = Auth::csrf();
 <main class="card narrow">
   <img class="logo" src="assets/icons/icon-192.png" alt="" width="72" height="72">
   <h1>Protection HTML</h1>
+  <?php if (isset($_GET['idle']) && $error === ''): ?><div class="flash warn" role="status">Session verrouillée après 5 minutes d’inactivité.</div><?php endif; ?>
   <?php if ($error !== ''): ?><div class="flash err" role="alert"><?= h($error) ?></div><?php endif; ?>
   <?php if ($step2): ?>
   <p class="muted">Double authentification : saisissez le code à 6 chiffres de votre application, ou un code de secours.</p>

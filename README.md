@@ -40,3 +40,7 @@ node tests/web.test.js
 ```
 
 Les deux derniers nécessitent Node et Playwright.
+
+## Verrouillage automatique
+
+Après **5 minutes d'inactivité**, la session est détruite côté serveur et l'écran retourne à la page de connexion (le délai peut être changé avec `'IDLE_TIMEOUT' => 300` dans `config.local.php`, en secondes).

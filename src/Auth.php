@@ -14,7 +14,11 @@ defined('PW_APP') or exit;
  */
 final class Auth
 {
-    private const IDLE = 7200;
+    /** Verrouillage automatique après inactivité (secondes), 300 par défaut. */
+    public static function idle(): int
+    {
+        return max(1, (int) cfg('IDLE_TIMEOUT', 300));
+    }
     private const MAX_FAILS = 5;
     private const LOCK = 900;
     private const PENDING_TTL = 300;
@@ -48,7 +52,7 @@ final class Auth
         if (empty($_SESSION['uid'])) {
             return false;
         }
-        if (time() - (int) ($_SESSION['seen'] ?? 0) > self::IDLE
+        if (time() - (int) ($_SESSION['seen'] ?? 0) > self::idle()
             || (string) ($_SESSION['epoch'] ?? '') !== self::epoch()) {
             self::logout();
             return false;

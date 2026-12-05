@@ -263,6 +263,28 @@ const php = (code) => execFileSync('php', ['-r', `require '${ROOT}/src/bootstrap
     ok(!fs.existsSync(DATA + '/reset-admin.flag'), 'secours : fichier-drapeau supprimé après usage');
     ok((await fetch(BASE + 'setup.php', { redirect: 'manual' })).status === 302, 'secours : setup.php refermé');
 
+    // ---- verrouillage à l'inactivité (serveur avec délai de 4 s)
+    const P2 = 8098, B2 = `http://127.0.0.1:${P2}/`;
+    const s2 = spawn('php', ['-S', `127.0.0.1:${P2}`, '-t', ROOT], { env: { ...process.env, PW_DATA_DIR: DATA, PW_IDLE_TIMEOUT: '4', PHP_CLI_SERVER_WORKERS: '4' }, stdio: 'ignore' });
+    for (let i = 0; i < 50; i++) { try { await fetch(B2 + 'login.php'); break; } catch { await sleep(100); } }
+    try {
+      const c3 = await browser.newContext(); const p3 = await c3.newPage();
+      await p3.goto(B2 + 'login.php'); await p3.fill('input[name=password]', 'brand new passphrase 99'); await p3.click('button[type=submit]');
+      await p3.waitForURL('**/index.php');
+      await sleep(1500); await p3.mouse.move(50, 50); await sleep(1500); await p3.mouse.move(80, 90); await sleep(1500);
+      ok(p3.url().includes('index.php'), 'inactivité : l’activité repousse le verrouillage');
+      await p3.waitForURL('**/login.php?idle=1', { timeout: 9000 });
+      ok((await p3.textContent('.flash.warn')).includes('inactivité'), 'inactivité : verrouillage automatique côté navigateur + message');
+      const r = await c3.request.get(B2 + 'index.php', { maxRedirects: 0 });
+      ok(r.status() === 302, 'inactivité : session détruite côté serveur');
+      // côté serveur seul : sans JS, la session expire aussi
+      const c4 = await browser.newContext({ javaScriptEnabled: false }); const p4 = await c4.newPage();
+      await p4.goto(B2 + 'login.php'); await p4.fill('input[name=password]', 'brand new passphrase 99'); await p4.press('input[name=password]', 'Enter');
+      await p4.waitForURL('**/index.php'); await sleep(5200);
+      const r4 = await c4.request.get(B2 + 'index.php', { maxRedirects: 0 });
+      ok(r4.status() === 302, 'inactivité : expiration imposée par le serveur même sans JavaScript');
+    } finally { s2.kill(); }
+
     ok(jsErrors.length === 0, 'aucune erreur JavaScript dans l’interface ' + jsErrors.join(' | '));
   } catch (e) {
     console.error('EXCEPTION', e); fails++;

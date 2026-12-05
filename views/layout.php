@@ -19,7 +19,7 @@ $icons = ['generate' => 'gen', 'renew' => 'renew', 'registry' => 'reg', 'telemet
 <link rel="stylesheet" href="assets/app.css">
 <title><?= h($title) ?> — Protection HTML</title>
 </head>
-<body>
+<body data-idle="<?= (int) PW\Auth::idle() ?>">
 <svg class="sprite" aria-hidden="true" focusable="false">
   <symbol id="i-gen" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16l.7 1.8L21.5 18.5l-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/></symbol>
   <symbol id="i-renew" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
