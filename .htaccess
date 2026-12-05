@@ -16,6 +16,12 @@ AddType application/javascript .js
   </IfModule>
 </FilesMatch>
 
+# Jamais de dépôt Git ni de copie de travail accessibles depuis le web
+<IfModule mod_alias.c>
+  RedirectMatch 404 /\.git
+  RedirectMatch 404 ^/Protection_HTML(/|$)
+</IfModule>
+
 # Le service worker doit toujours être revalidé
 <IfModule mod_headers.c>
   <Files "sw.js">
