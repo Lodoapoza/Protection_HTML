@@ -31,7 +31,7 @@ $recent = Db::all('SELECT r.*, l.client FROM renewals r LEFT JOIN licenses l ON 
       <?php endforeach; ?>
     </select></label>
   <label>Ou saisir un ID
-    <input name="lic_id_manual" maxlength="40" placeholder="LIC-2026-8F4A-91C2"></label>
+    <input name="lic_id_manual" maxlength="40"></label>
   <label>Nouvelle date d’expiration *
     <input type="datetime-local" id="new_exp" name="new_exp" required></label>
   <div class="chips" role="group" aria-label="Raccourcis de durée">

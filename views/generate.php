@@ -13,9 +13,9 @@ $maxUp = ini_get('upload_max_filesize');
     <h2>1 · Produit &amp; client</h2>
     <div class="grid">
       <label>Nom du logiciel / produit *
-        <input name="product" required maxlength="120" placeholder="Mogoya Bulletin"></label>
+        <input name="product" required maxlength="120"></label>
       <label>Client / société destinataire *
-        <input name="client" required maxlength="160" placeholder="École Exemple"></label>
+        <input name="client" required maxlength="160"></label>
       </div>
     <details><summary>Options avancées</summary>
       <div class="grid">

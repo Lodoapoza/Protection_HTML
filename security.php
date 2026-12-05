@@ -170,7 +170,7 @@ ob_start();
       <li>Saisissez le code à 6 chiffres affiché pour confirmer :
         <form class="inline" method="post" action="security.php" autocomplete="off">
           <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="totp_confirm">
-          <input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456">
+          <input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7">
           <button class="btn primary" type="submit">Confirmer</button>
         </form></li>
     </ol>

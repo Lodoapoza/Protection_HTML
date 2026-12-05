@@ -72,13 +72,13 @@ $alertHist = Db::all('SELECT * FROM alerts ORDER BY ts DESC LIMIT 8');
     <input type="hidden" name="action" value="save_alerts">
     <div class="grid">
       <label>E-mail d’alerte (<code>mail()</code>)
-        <input type="email" name="alert_email" value="<?= h(Settings::get('alert_email')) ?>" placeholder="vous@exemple.com"></label>
+        <input type="email" name="alert_email" value="<?= h(Settings::get('alert_email')) ?>"></label>
       <label>URL publique (facultatif)
-        <input type="url" name="public_base_url" value="<?= h(Settings::get('public_base_url')) ?>" placeholder="https://mondomaine.com/protection/"></label>
+        <input type="url" name="public_base_url" value="<?= h(Settings::get('public_base_url')) ?>"></label>
       <label>Telegram — jeton du bot
-        <input name="tg_token" value="<?= h(Settings::get('tg_token')) ?>" placeholder="123456:ABC…" autocomplete="off"></label>
+        <input name="tg_token" value="<?= h(Settings::get('tg_token')) ?>" autocomplete="off"></label>
       <label>Telegram — chat ID
-        <input name="tg_chat" value="<?= h(Settings::get('tg_chat')) ?>" placeholder="-100123456789"></label>
+        <input name="tg_chat" value="<?= h(Settings::get('tg_chat')) ?>"></label>
     </div>
     <div class="actions">
       <button class="btn primary" type="submit">Enregistrer</button>
