@@ -17,7 +17,7 @@ fi
 
 tar -c \
   --exclude='./.git' --exclude='./.github' --exclude='./tests' --exclude='./README.md' \
-  --exclude='./.cpanel.yml' --exclude='./.cpanel-deploy.sh' --exclude='./.gitignore' \
+  --exclude='./.cpanel.yml' --exclude='./.cpanel-deploy.sh' --exclude='./install-from-zip.sh' --exclude='./.gitignore' \
   --exclude='./config.local.php' --exclude='./data/*' \
   . | tar -x -C "$TARGET"
 
