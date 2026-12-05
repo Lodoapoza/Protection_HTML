@@ -1,0 +1,30 @@
+# Protection HTML — compatible Apache / LiteSpeed (O2switch / cPanel)
+Options -Indexes
+DirectoryIndex index.php
+
+AddType application/manifest+json .webmanifest
+AddType application/javascript .js
+
+# Fichiers internes jamais servis
+<FilesMatch "(?i)(^config\.local\.php$|\.sqlite[0-9a-z-]*$|\.md$|^\.git|\.lock$|^composer\.)">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# Le service worker doit toujours être revalidé
+<IfModule mod_headers.c>
+  <Files "sw.js">
+    Header set Cache-Control "no-cache"
+    Header set Service-Worker-Allowed "./"
+  </Files>
+</IfModule>
+
+# HTTPS (décommentez si votre certificat SSL est actif)
+# RewriteEngine On
+# RewriteCond %{HTTPS} !=on
+# RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]

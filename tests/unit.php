@@ -1,0 +1,75 @@
+<?php
+declare(strict_types=1);
+/** Tests unitaires sans framework. Usage : PW_DATA_DIR=/tmp/pwunit php tests/unit.php */
+require __DIR__ . '/../src/bootstrap.php';
+
+use PW\{Bundler, Keys, Lic, Totp, Watermark, Legal};
+
+$fails = 0;
+function t(bool $c, string $m): void { global $fails; echo ($c ? 'PASS ' : 'FAIL ') . $m . "\n"; if (!$c) { $fails++; } }
+
+// --- TOTP : vecteurs officiels RFC 6238 (SHA-1, secret ASCII "12345678901234567890"), 6 derniers chiffres
+$s = Totp::b32enc('12345678901234567890');
+t($s === 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 'base32 : encodage du secret RFC');
+t(Totp::b32dec($s) === '12345678901234567890', 'base32 : aller-retour');
+foreach ([59 => '287082', 1111111109 => '081804', 1111111111 => '050471', 1234567890 => '005924', 2000000000 => '279037', 20000000000 => '353130'] as $time => $code) {
+    t(Totp::code($s, $time) === $code, "TOTP RFC 6238 : T=$time -> $code");
+}
+t(Totp::verify($s, '287082', 0, 59) !== null, 'TOTP : code valide accepté');
+t(Totp::verify($s, '287082', 0, 59 + 30) !== null, 'TOTP : tolérance +1 pas');
+t(Totp::verify($s, '287082', 0, 59 + 120) === null, 'TOTP : code trop ancien refusé');
+$step = Totp::verify($s, '287082', 0, 59);
+t(Totp::verify($s, '287082', (int) $step, 59) === null, 'TOTP : rejeu du même code refusé');
+t(Totp::verify($s, '12345', 0, 59) === null && Totp::verify($s, 'abcdef', 0, 59) === null, 'TOTP : formats invalides refusés');
+
+Keys::generate();
+$sealed = Totp::seal($s);
+t(Totp::unseal($sealed) === $s && !str_contains($sealed, $s), 'TOTP : secret chiffré en base et déchiffrable');
+t(Totp::unseal(substr($sealed, 0, -4) . 'AAAA') === null, 'TOTP : secret altéré rejeté (authentifié)');
+$codes = Totp::newRecoveryCodes();
+t(count($codes) === 10 && count(array_unique($codes)) === 10 && preg_match('/^[A-Z2-7]{5}-[A-Z2-7]{5}$/', $codes[0]) === 1, 'Secours : 10 codes uniques bien formés');
+t(Totp::hashRecovery($codes[0]) === Totp::hashRecovery(strtolower(str_replace('-', ' ', $codes[0]))), 'Secours : tolérant à la casse / séparateurs');
+
+// --- Clés de renouvellement
+$k = Keys::load();
+$exp = time() + 1000;
+$key = Lic::renewalKey('LIC-2026-AAAA-1111', $exp, 'MOG', $k['sk']);
+t(Lic::verifyRenewalKey($key, 'LIC-2026-AAAA-1111', $k['pk']) === $exp, 'Renouvellement : clé valide vérifiée');
+t(Lic::verifyRenewalKey($key, 'LIC-2026-AAAA-2222', $k['pk']) === null, 'Renouvellement : refusée pour une autre licence');
+$parts = explode('-', $key); $parts[2] = (string) ($exp + 99999);
+t(Lic::verifyRenewalKey(implode('-', $parts), 'LIC-2026-AAAA-1111', $k['pk']) === null, 'Renouvellement : date modifiée -> signature invalide');
+t(strlen($key) < 140, 'Renouvellement : clé courte (' . strlen($key) . ' car.)');
+
+// --- Filigrane
+$zw = Watermark::zw('LIC-2026-AAAA-1111');
+t(Watermark::decodeAll("texte $zw suite") === ['LIC-2026-AAAA-1111'], 'Filigrane : encodage/décodage Unicode invisible');
+t(Watermark::decodeAll("a {$zw}{$zw} b") === ['LIC-2026-AAAA-1111', 'LIC-2026-AAAA-1111'], 'Filigrane : marques accolées lues séquentiellement');
+t(!preg_match('/[^\x{200B}\x{200C}]/u', $zw), 'Filigrane : uniquement des caractères invisibles');
+$html = Watermark::injectPlain('<html><head><title>T</title></head><body><p>Un paragraphe assez long pour recevoir une marque invisible ici.</p></body></html>', 'LIC-2026-AAAA-1111', $k['secret']);
+t(count(Watermark::decodeAll($html)) >= 2 && str_contains($html, '--wm-id') && str_contains($html, 'FALLBACK_KEY_HEX'), 'Filigrane : titre + texte + CSS + piège injectés');
+
+// --- Texte juridique : bloc exact, anti-injection de commentaire
+$legal = Legal::block('Mogoya --> Bulletin', 'Prénom Nom - Glocal INNOV', 'LIC-1', "a@b.c\n--><script>", 2026);
+t(str_contains($legal, 'LOGICIEL PROTEGE - "Mogoya - Bulletin" (c) 2026 Prénom Nom - Glocal INNOV'), 'Légal : variables injectées');
+t(substr_count($legal, '-->') === 1 && !str_contains($legal, '<script>'), 'Légal : impossible de fermer le commentaire HTML');
+t(str_contains($legal, 'Accord de Bangui/OAPI - Annexe VII') && str_contains($legal, 'Licence interne : LIC-1'), 'Légal : texte juridique complet');
+
+// --- Bundler : zip-slip & robustesse
+$zp = sys_get_temp_dir() . '/pw_slip.zip'; @unlink($zp);
+$z = new ZipArchive(); $z->open($zp, ZipArchive::CREATE);
+$z->addFromString('index.html', '<html><head><link rel="stylesheet" href="../../etc/passwd"><link rel="stylesheet" href="/a.css"></head><body><img src="img/../../secret.png"></body></html>');
+$z->addFromString('a.css', 'body{background:url(../outside.png)}');
+$z->addFromString('../evil.txt', 'x');
+$z->close();
+$r = Bundler::fromZipFile($zp);
+t(!str_contains($r['html'], 'root:') && str_contains($r['html'], 'background'), 'Bundler : chemins ../ hors du projet ignorés, CSS absolu résolu');
+t(count($r['warnings']) >= 1, 'Bundler : ressources introuvables signalées');
+$bad = sys_get_temp_dir() . '/pw_bad.zip'; file_put_contents($bad, 'pas un zip');
+try { Bundler::fromZipFile($bad); t(false, 'Bundler : zip corrompu rejeté'); } catch (InvalidArgumentException) { t(true, 'Bundler : zip corrompu rejeté proprement'); }
+$z = new ZipArchive(); @unlink($zp); $z->open($zp, ZipArchive::CREATE); $z->addFromString('lisez.txt', 'rien'); $z->close();
+try { Bundler::fromZipFile($zp); t(false, 'Bundler : zip sans HTML rejeté'); } catch (InvalidArgumentException) { t(true, 'Bundler : zip sans HTML rejeté proprement'); }
+$one = Bundler::fromHtmlString("<p>é</p>\xE9");
+t(mb_check_encoding($one['html'], 'UTF-8'), 'Bundler : HTML Windows-1252 converti en UTF-8');
+
+echo $fails === 0 ? "\nTOUS LES TESTS UNITAIRES PASSENT\n" : "\n$fails ÉCHEC(S)\n";
+exit($fails ? 1 : 0);

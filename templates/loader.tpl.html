@@ -1,0 +1,38 @@
+{{LEGAL}}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>{{TITLE}}</title>
+<!-- DECRYPT_MASTER_SEED: {{HP_SEED}} -->
+<!-- BACKUP_LICENSE_SECRET: {{HP_BACKUP}} -->
+<style>
+/* FALLBACK_KEY_HEX: {{HP_FALLBACK}} */
+:root{--wm-id:"{{WM_ID}}";--wm-tint:{{WM_TINT}}}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#0b1320;color:#e6edf6;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#pw-ui{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.pw-card{width:100%;max-width:460px;background:#111c2e;border:1px solid #223350;border-radius:14px;padding:26px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.pw-card h1{font-size:1.25rem;margin:0 0 8px}
+.pw-card p{margin:8px 0;color:#b8c6da;white-space:pre-line}
+.pw-small{font-size:.8rem;color:#8ea1bd!important}
+.pw-err{color:#ff8a8a!important;min-height:1.4em}
+.pw-card input{width:100%;margin:10px 0 8px;padding:11px 12px;border-radius:8px;border:1px solid #2b3f60;background:#0b1320;color:#fff;font:inherit}
+.pw-card button{width:100%;padding:11px;border:0;border-radius:8px;background:#22c5a0;color:#05261f;font:inherit;font-weight:700;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="pw-ui"><div class="pw-card"><h1 id="pw-h">{{TITLE}}</h1><p id="pw-m">Vérification de la licence…</p><div id="pw-x"></div></div></div>
+<noscript><div style="padding:20px;text-align:center">JavaScript est requis pour ouvrir ce fichier.</div></noscript>
+<script>/* ADMIN_OVERRIDE_TOKEN={{HP_OVERRIDE}} */
+{{NACL}}
+</script>
+<script type="application/json" id="pw-tok">{{TOKEN}}</script>
+<script type="application/octet-stream" id="pw-data">{{PAYLOAD}}</script>
+<script>
+{{LOADER}}
+</script>
+</body>
+</html>
