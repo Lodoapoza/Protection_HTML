@@ -158,7 +158,7 @@ const php = (code) => execFileSync('php', ['-r', `require '${ROOT}/src/bootstrap
     await page.waitForSelector('#gen-status.ok, #gen-status.warn');
     ok((await page.textContent('#gen-status')).includes(licId), 'génération : confirmation affichée');
     const dlHtml = fs.readFileSync(outFile, 'utf8');
-    ok(dlHtml.startsWith('<!--\n====') && dlHtml.includes('LOGICIEL PROTEGE - "Mogoya Bulletin" (c) ' + new Date().getFullYear() + ' Louis SAMAKE - Glocal INNOV') && dlHtml.includes('Licence interne : ' + licId) && dlHtml.includes('Contact juridique : Glocal INNOV'), 'génération : avertissement anti-IA en tête avec variables dynamiques');
+    ok(dlHtml.startsWith('<!--\n====') && dlHtml.includes('LOGICIEL PROTEGE - "Mogoya Bulletin" (c) ' + new Date().getFullYear() + ' Louis SAMAKE - Glocal INNOV') && dlHtml.includes('Licence interne : ' + licId) && dlHtml.includes('Contact juridique : contact@glocal-innov.com'), 'génération : avertissement anti-IA en tête avec variables dynamiques');
     ok(/DECRYPT_MASTER_SEED: [0-9a-f]{64}/.test(dlHtml) && /FALLBACK_KEY_HEX: [0-9a-f]{64}/.test(dlHtml), 'génération : pièges à miel présents');
     ok(!dlHtml.includes('Bonjour depuis le projet') && !dlHtml.includes('rgb(10,20,30)'), 'génération : contenu du projet absent en clair (chiffré)');
 

@@ -18,7 +18,7 @@ final class Service
     {
         $author = PW_AUTHOR;
         $company = PW_COMPANY;
-        $contact = self::txt((string) cfg('CONTACT', ''), 160) ?: PW_COMPANY;
+        $contact = PW_CONTACT;
         $product = self::txt($in['product'] ?? '', 120);
         $client = self::txt($in['client'] ?? '', 160);
         if ($product === '' || $client === '') {
