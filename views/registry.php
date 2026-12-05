@@ -13,7 +13,7 @@ $now = time();
     <p class="muted">Aucune licence pour l’instant. Générez un premier fichier dans l’onglet « Générer ».</p>
   <?php else: ?>
   <div class="table-wrap"><table>
-    <thead><tr><th>Date</th><th>Client</th><th>Produit</th><th>ID licence</th><th>Expiration actuelle</th><th>Variante</th><th>Télém.</th></tr></thead>
+    <thead><tr><th>Date</th><th>Client</th><th>Produit</th><th>ID licence</th><th>Expiration actuelle</th><th>Variante</th><th>Télém.</th><th></th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): $exp = (int) $r['exp_current']; ?>
       <tr>
@@ -24,6 +24,16 @@ $now = time();
         <td data-l="Expiration"><span class="badge <?= $exp < $now ? 'bad' : ($exp < $now + 30 * 86400 ? 'warn' : 'good') ?>"><?= h(fmt_ts($exp)) ?></span></td>
         <td data-l="Variante"><code><?= h($r['variant']) ?></code></td>
         <td data-l="Télémétrie"><?= (int) $r['telemetry'] ? 'oui' : 'non' ?></td>
+        <td>
+          <details class="del"><summary>Supprimer</summary>
+            <form method="post" action="index.php?tab=registry" autocomplete="off">
+              <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="delete_license"><input type="hidden" name="lic_id" value="<?= h($r['lic_id']) ?>">
+              <p class="small">Le fichier déjà livré continuera de s’ouvrir jusqu’à son expiration. Cette licence ne pourra plus être renouvelée ni identifiée en cas de fuite.</p>
+              <input name="confirm" required placeholder="Tapez <?= h($r['lic_id']) ?>">
+              <button class="btn small danger" type="submit">Supprimer définitivement</button>
+            </form>
+          </details>
+        </td>
       </tr>
     <?php endforeach; ?>
     </tbody>

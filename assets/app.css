@@ -93,3 +93,5 @@ td,td span,td code{overflow-wrap:anywhere}
 .plain li{overflow-wrap:anywhere}
 @media(max-width:700px){.actions.sticky{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 35%);padding:1rem 0 calc(.6rem + env(safe-area-inset-bottom));z-index:4}}
 details summary{list-style:none}details summary::-webkit-details-marker{display:none}details summary::after{content:'▾';margin-left:.4rem;color:var(--muted)}details[open] summary::after{content:'▴'}
+.btn.danger{background:var(--bad);color:#fff;border-color:var(--bad)}
+details.del summary{color:var(--bad);font-weight:600}details.del form{display:flex;flex-direction:column;gap:.5rem;margin-top:.5rem;min-width:220px}

@@ -230,6 +230,19 @@ const php = (code) => execFileSync('php', ['-r', `require '${ROOT}/src/bootstrap
     ok(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'mobile 390 px : pas de défilement horizontal (security)');
     await page.goto(BASE + 'security.php'); await page.screenshot({ path: OUT + '/mobile_security.png', fullPage: true });
 
+    // ---- suppression d'une licence
+    await page.goto(BASE + 'index.php?tab=registry');
+    await page.click('details.del summary');
+    const df0 = page.locator('form:has(input[name=action][value=delete_license])').first();
+    await df0.locator('input[name=confirm]').fill('LIC-FAUX'); await df0.locator('button').click();
+    ok((await page.textContent('.flash.err')).includes('Confirmation incorrecte') && (await page.textContent('table')).includes(licId), 'suppression : mauvaise confirmation refusée, licence conservée');
+    await page.click('details.del summary');
+    await df0.locator('input[name=confirm]').fill(licId.toLowerCase()); await df0.locator('button').click();
+    ok((await page.textContent('.flash.ok')).includes('supprimée') && !(await page.textContent('main')).includes('Mogoya Bulletin'), 'suppression : licence retirée du registre');
+    ok(Number(php(`echo count(\\PW\\Db::all("SELECT 1 FROM renewals WHERE lic_id = '${licId}'")) + count(\\PW\\Db::all("SELECT 1 FROM telemetry WHERE lic_id = '${licId}'")) + count(\\PW\\Db::all("SELECT 1 FROM alerts WHERE lic_id = '${licId}'"));`)) === 0, 'suppression : renouvellements, pings et alertes associés supprimés');
+    ok((await post({ l: licId, t: tt, e: 'open', f: 'abcdef012345', z: 'Africa/Bamako' })).status === 403, 'suppression : le ping d’un fichier supprimé est refusé');
+    ok((await fetch(BASE + 'generate.php', { method: 'POST' })).status === 401, 'suppression : (contrôle) endpoints toujours protégés');
+
     // ---- désactivation 2FA
     await page.setViewportSize({ width: 1100, height: 800 });
     await page.goto(BASE + 'security.php'); await page.click('summary:has-text("Désactiver")');

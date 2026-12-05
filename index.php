@@ -49,6 +49,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $scanResult = Scanner::scan((string) file_get_contents((string) $f['tmp_name']));
                 break;
 
+            case 'delete_license':
+                $tab = 'registry';
+                $id = Lic::normalizeId((string) ($_POST['lic_id'] ?? ''));
+                if ($id === '' || Lic::normalizeId((string) ($_POST['confirm'] ?? '')) !== $id) {
+                    throw new InvalidArgumentException('Confirmation incorrecte : tapez exactement l’ID de la licence.');
+                }
+                $pdo = Db::pdo();
+                $pdo->beginTransaction();
+                $n = Db::run('DELETE FROM licenses WHERE lic_id = ?', [$id])->rowCount();
+                foreach (['renewals', 'telemetry', 'alerts'] as $t) {
+                    Db::run("DELETE FROM {$t} WHERE lic_id = ?", [$id]);
+                }
+                $pdo->commit();
+                if ($n === 0) {
+                    throw new InvalidArgumentException('Licence introuvable.');
+                }
+                Auth::flash('ok', 'Licence ' . $id . ' supprimée.');
+                header('Location: index.php?tab=registry');
+                exit;
+
             case 'save_alerts':
                 Settings::setMany([
                     'alert_email' => trim((string) ($_POST['alert_email'] ?? '')),
