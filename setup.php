@@ -6,7 +6,6 @@ use PW\{Auth, Keys, Settings};
 
 Auth::secureHeaders();
 
-// Réinitialisation : le propriétaire de l'hébergement crée data/reset-admin.flag (cPanel > Gestionnaire de fichiers).
 $resetFlag = data_dir() . '/reset-admin.flag';
 $resetMode = Auth::installed() && is_file($resetFlag);
 if (Auth::installed() && !$resetMode) {
@@ -62,7 +61,8 @@ $csrf = Auth::csrf();
 <script src="assets/theme.js"></script><link rel="stylesheet" href="assets/app.css"><title>Protection HTML — Glocal INNOV</title></head>
 <body class="auth">
 <main class="card narrow">
-  <img class="logo" src="assets/logo.png" alt="Glocal INNOV" width="168" height="54">
+  <span class="logo-frame"><img class="logo" src="assets/logo.png" alt="Glocal INNOV" width="160" height="52"></span>
+  <div class="auth-pill"><?= $resetMode ? 'Récupération' : 'Premier démarrage' ?></div>
   <h1><?= $resetMode ? 'Réinitialisation du mot de passe' : 'Installation' ?></h1>
   <p class="muted"><?= $resetMode ? 'Choisissez un nouveau mot de passe (la 2FA sera désactivée).' : 'Créez votre mot de passe administrateur.' ?></p>
   <ul class="checks">

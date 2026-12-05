@@ -137,7 +137,10 @@ ob_start();
 <?php endif; ?>
 
 <section class="card">
-  <h2>Mot de passe administrateur</h2>
+  <div class="card-head">
+    <h2>Mot de passe administrateur</h2>
+    <span class="pill">Min. <?= Auth::MIN_PASSWORD ?> car.</span>
+  </div>
   <form class="stack" method="post" action="security.php" autocomplete="off">
     <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="change_password">
     <label>Mot de passe actuel<input type="password" name="current_password" required autocomplete="current-password"></label>
@@ -150,8 +153,10 @@ ob_start();
 </section>
 
 <section class="card">
-  <h2>Double authentification (2FA)
-    <span class="badge <?= $enabled ? 'good' : 'warn' ?>"><?= $enabled ? 'Activée' : 'Désactivée' ?></span></h2>
+  <div class="card-head">
+    <h2>Double authentification (2FA)</h2>
+    <span class="badge <?= $enabled ? 'good' : 'warn' ?>"><?= $enabled ? 'Activée' : 'Désactivée' ?></span>
+  </div>
 
   <?php if (!$enabled && $pending === ''): ?>
     <p class="muted">Un code à 6 chiffres en plus du mot de passe (Google Authenticator, Microsoft Authenticator, Authy…).</p>
@@ -199,7 +204,10 @@ ob_start();
 </section>
 
 <section class="card">
-  <h2>Sessions</h2>
+  <div class="card-head">
+    <h2>Sessions actives</h2>
+    <span class="pill">Révocation globale</span>
+  </div>
   <form class="stack" method="post" action="security.php" autocomplete="off">
     <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="logout_all">
     <label>Mot de passe<input type="password" name="current_password" required autocomplete="current-password"></label>

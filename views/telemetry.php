@@ -8,13 +8,26 @@ $summary = Alerts::summary();
 $pings = Db::all('SELECT t.*, l.client FROM telemetry t LEFT JOIN licenses l ON l.lic_id = t.lic_id ORDER BY t.ts DESC, t.id DESC LIMIT 200');
 $flagged = array_filter($summary, static fn(array $r): bool => (bool) $r['flagged']);
 $alertHist = Db::all('SELECT * FROM alerts ORDER BY ts DESC LIMIT 8');
+$total24hPings = 0;
+foreach ($summary as $s) {
+    $total24hPings += (int) $s['pings'];
+}
 ?>
 <?php if ($flagged !== []): ?>
   <div class="flash err" role="alert"><strong><?= count($flagged) ?> licence(s) en anomalie</strong> : plus de <?= Alerts::MAX_COUNTRIES ?> zones géographiques ou de <?= Alerts::MAX_DEVICES ?> appareils en 24 h — partage ou fuite probable.</div>
 <?php endif; ?>
 
+<div class="tiles">
+  <div class="tile"><span class="tile-l">Licences actives (24 h)</span><span class="tile-n"><?= count($summary) ?></span></div>
+  <div class="tile ok"><span class="tile-l">Pings reçus (24 h)</span><span class="tile-n"><?= $total24hPings ?></span></div>
+  <div class="tile <?= $flagged !== [] ? 'bad' : '' ?>"><span class="tile-l">Anomalies détectées</span><span class="tile-n"><?= count($flagged) ?></span></div>
+</div>
+
 <section class="card">
-  <h2>Activité des dernières 24 h</h2>
+  <div class="card-head">
+    <h2>Activité des dernières 24 h</h2>
+    <span class="pill"><?= count($summary) ?></span>
+  </div>
   <?php if ($summary === []): ?>
     <p class="muted">Aucun ping reçu sur 24 h.</p>
   <?php else: ?>
@@ -24,7 +37,7 @@ $alertHist = Db::all('SELECT * FROM alerts ORDER BY ts DESC LIMIT 8');
     <?php foreach ($summary as $r): ?>
       <tr class="<?= $r['flagged'] ? 'row-bad' : '' ?>">
         <td data-l="Licence"><code><?= h($r['lic_id']) ?></code></td>
-        <td data-l="Client"><?= h($r['client']) ?></td>
+        <td data-l="Client"><strong><?= h($r['client']) ?></strong></td>
         <td data-l="Pings"><?= (int) $r['pings'] ?></td>
         <td data-l="Zones"><span class="badge <?= (int) $r['n_geo'] > Alerts::MAX_COUNTRIES ? 'bad' : 'good' ?>"><?= (int) $r['n_geo'] ?></span> <span class="muted small"><?= h(str_replace(',', ', ', (string) $r['geos'])) ?></span></td>
         <td data-l="Appareils"><span class="badge <?= (int) $r['n_dev'] > Alerts::MAX_DEVICES ? 'bad' : 'good' ?>"><?= (int) $r['n_dev'] ?></span></td>
@@ -42,7 +55,10 @@ $alertHist = Db::all('SELECT * FROM alerts ORDER BY ts DESC LIMIT 8');
 </section>
 
 <section class="card">
-  <h2>Journal des pings <span class="pill"><?= count($pings) ?> derniers</span></h2>
+  <div class="card-head">
+    <h2>Journal des pings</h2>
+    <span class="pill"><?= count($pings) ?> derniers</span>
+  </div>
   <?php if ($pings === []): ?>
     <p class="muted">Aucun ping reçu.</p>
   <?php else: ?>
@@ -66,12 +82,15 @@ $alertHist = Db::all('SELECT * FROM alerts ORDER BY ts DESC LIMIT 8');
 </section>
 
 <section class="card">
-  <h2>Alertes &amp; paramètres</h2>
+  <div class="card-head">
+    <h2>Alertes &amp; paramètres</h2>
+    <span class="pill">E-mail / Telegram</span>
+  </div>
   <form class="stack" method="post" action="index.php?tab=telemetry" autocomplete="off">
     <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
     <input type="hidden" name="action" value="save_alerts">
     <div class="grid">
-      <label>E-mail d’alerte (<code>mail()</code>)
+      <label><span>E-mail d’alerte (<code>mail()</code>)</span>
         <input type="email" name="alert_email" value="<?= h(Settings::get('alert_email')) ?>"></label>
       <label>URL publique (facultatif)
         <input type="url" name="public_base_url" value="<?= h(Settings::get('public_base_url')) ?>"></label>
@@ -92,7 +111,11 @@ $alertHist = Db::all('SELECT * FROM alerts ORDER BY ts DESC LIMIT 8');
 </section>
 
 <section class="card">
-  <h2>Contrôle d’exposition</h2>
+  <div class="card-head">
+    <h2>Contrôle d’exposition</h2>
+    <span class="pill">Audit HTTP</span>
+  </div>
+  <p class="card-desc">Vérifie qu’aucun fichier sensible (SQLite, clés Ed25519) n’est accessible publiquement par HTTP.</p>
   <div class="actions"><button class="btn" type="button" id="btn-exposure" data-paths="data/app.sqlite,data/keys.php,src/Keys.php">Lancer le contrôle</button></div>
   <ul class="plain" id="exposure-out"></ul>
 </section>

@@ -12,21 +12,28 @@
 /* FALLBACK_KEY_HEX: {{HP_FALLBACK}} */
 :root{--wm-id:"{{WM_ID}}";--wm-tint:{{WM_TINT}}}
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:#0b1320;color:#e6edf6;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+html,body{margin:0;min-height:100%;background:#070c17;background-image:radial-gradient(800px 420px at 50% 0%,rgba(79,70,229,.18),transparent 65%);color:#e6edf6;font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 #pw-ui{visibility:hidden}#pw-ui.on{visibility:visible}
-#pw-ui{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
-.pw-card{width:100%;max-width:460px;background:#111c2e;border:1px solid #223350;border-radius:14px;padding:26px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35)}
-.pw-card h1{font-size:1.25rem;margin:0 0 8px}
-.pw-card p{margin:8px 0;color:#b8c6da;white-space:pre-line}
-.pw-small{font-size:.8rem;color:#8ea1bd!important}
-.pw-err{color:#ff8a8a!important;min-height:1.4em}
-.pw-card input{width:100%;margin:10px 0 8px;padding:11px 12px;border-radius:8px;border:1px solid #2b3f60;background:#0b1320;color:#fff;font:inherit}
-.pw-card button{width:100%;padding:11px;border:0;border-radius:8px;background:#22c5a0;color:#05261f;font:inherit;font-weight:700;cursor:pointer}
+#pw-ui{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+.pw-card{position:relative;width:100%;max-width:460px;background:linear-gradient(170deg,#111a2e,#0c1424);border:1px solid rgba(148,163,184,.18);border-radius:16px;padding:30px 26px;text-align:center;box-shadow:0 24px 64px rgba(0,0,0,.55);overflow:hidden}
+.pw-card::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,#6366f1,#22c5a0)}
+.pw-shield{width:46px;height:46px;margin:0 auto 14px;border-radius:12px;background:rgba(99,102,241,.14);border:1px solid rgba(129,140,248,.3);color:#a5b4fc;display:grid;place-items:center}
+.pw-card h1{font-size:1.25rem;font-weight:750;margin:0 0 8px;letter-spacing:-.01em;color:#f8fafc}
+.pw-card p{margin:8px 0;color:#cbd5e1;white-space:pre-line}
+.pw-small{font-size:.81rem;color:#94a3b8!important}
+.pw-err{color:#fda4af!important;min-height:1.4em;font-size:.84rem}
+.pw-card input{width:100%;margin:12px 0 9px;padding:11px 13px;border-radius:9px;border:1px solid rgba(148,163,184,.25);background:#070c17;color:#fff;font:inherit;transition:border-color .15s,box-shadow .15s}
+.pw-card input:focus{outline:none;border-color:#22c5a0;box-shadow:0 0 0 3px rgba(34,197,160,.2)}
+.pw-card button{width:100%;padding:11px 14px;border:0;border-radius:9px;background:linear-gradient(135deg,#10b981,#0d9488);color:#022c22;font:inherit;font-weight:700;cursor:pointer;transition:filter .15s}
+.pw-card button:hover{filter:brightness(1.06)}
 </style>
 </head>
 <body>
-<div id="pw-ui"><div class="pw-card"><h1 id="pw-h">{{TITLE}}</h1><p id="pw-m"></p><div id="pw-x"></div></div></div>
-<noscript><div style="padding:20px;text-align:center">JavaScript est requis pour ouvrir ce fichier.</div></noscript>
+<div id="pw-ui"><div class="pw-card">
+  <div class="pw-shield" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div>
+  <h1 id="pw-h">{{TITLE}}</h1><p id="pw-m"></p><div id="pw-x"></div>
+</div></div>
+<noscript><div style="padding:24px;text-align:center">JavaScript est requis pour ouvrir ce fichier.</div></noscript>
 <script>/* ADMIN_OVERRIDE_TOKEN={{HP_OVERRIDE}} */
 {{NACL}}
 </script>

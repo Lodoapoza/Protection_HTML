@@ -61,6 +61,14 @@
     d.setDate(Math.min(day, last));
     return d;
   }
+  var expiryPill = $('#expiry-pill');
+  function syncExpiryPill(input) {
+    if (!expiryPill || !input || !input.value) return;
+    var dt = new Date(input.value);
+    if (isNaN(dt.getTime())) return;
+    var days = Math.ceil((dt.getTime() - Date.now()) / 86400000);
+    expiryPill.textContent = days > 0 ? ('dans ' + days + ' j') : (days === 0 ? 'aujourd’hui' : 'expirée');
+  }
   $$('.chip[data-months]').forEach(function (b) {
     b.addEventListener('click', function () {
       var input = $(b.getAttribute('data-target') || '#expiry');
@@ -74,10 +82,20 @@
         if (ex && ex > base) base = ex;
       } else if (cur && cur > base && b.hasAttribute('data-chain')) { base = cur; }
       input.value = toInput(addMonths(base, Number(b.getAttribute('data-months'))));
+      $$('.chip', b.parentElement).forEach(function (c) { c.classList.remove('active'); });
+      b.classList.add('active');
+      if (input.id === 'expiry') syncExpiryPill(input);
     });
   });
   var expiry = $('#expiry');
-  if (expiry && !expiry.value) expiry.value = toInput(addMonths(new Date(), 12));
+  if (expiry) {
+    if (!expiry.value) expiry.value = toInput(addMonths(new Date(), 12));
+    syncExpiryPill(expiry);
+    expiry.addEventListener('input', function () {
+      $$('.chip').forEach(function (c) { c.classList.remove('active'); });
+      syncExpiryPill(expiry);
+    });
+  }
   var sel = $('#lic-select'), newExp = $('#new_exp');
   if (sel && newExp) {
     sel.addEventListener('change', function () {
@@ -95,9 +113,20 @@
     $('#lic_id').value = 'LIC-' + new Date().getFullYear() + '-' + h.slice(0, 4) + '-' + h.slice(4);
   });
 
+  /* ---- filtre instantané du registre ---- */
+  var regFilter = $('#reg-filter'), regTable = $('#reg-table');
+  if (regFilter && regTable) {
+    regFilter.addEventListener('input', function () {
+      var q = regFilter.value.trim().toLowerCase();
+      $$('tbody tr', regTable).forEach(function (tr) {
+        tr.hidden = q !== '' && tr.textContent.toLowerCase().indexOf(q) === -1;
+      });
+    });
+  }
+
   /* ---- sélection de fichier (zones de dépôt) ---- */
   $$('.drop').forEach(function (drop) {
-    var input = $('input[type=file]', drop), label = $('span', drop);
+    var input = $('input[type=file]', drop), label = $('#file-name', drop) || $('span.muted', drop);
     if (!input || !label) return;
     function show(f) { if (f) { label.textContent = f.name + ' — ' + (f.size / 1048576).toFixed(2) + ' Mo'; drop.classList.add('has-file'); } }
     input.addEventListener('change', function () { show(input.files[0]); });
@@ -113,7 +142,7 @@
     status.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
   if (form) form.addEventListener('submit', function (ev) {
-    if (!window.fetch || !window.FormData) return; // repli : soumission classique
+    if (!window.fetch || !window.FormData) return;
     ev.preventDefault();
     if (!form.reportValidity()) return;
     btn.classList.add('loading'); btn.disabled = true; var label = btn.textContent; btn.textContent = 'Génération en cours…';

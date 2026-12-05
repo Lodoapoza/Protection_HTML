@@ -54,7 +54,8 @@ $csrf = Auth::csrf();
 <script src="assets/theme.js"></script><link rel="stylesheet" href="assets/app.css"><title>Protection HTML — Glocal INNOV</title></head>
 <body class="auth">
 <main class="card narrow">
-  <img class="logo" src="assets/logo.png" alt="Glocal INNOV" width="168" height="54">
+  <span class="logo-frame"><img class="logo" src="assets/logo.png" alt="Glocal INNOV" width="160" height="52"></span>
+  <div class="auth-pill">Console sécurisée</div>
   <h1>Protection HTML</h1>
   <?php if (isset($_GET['idle']) && $error === ''): ?><div class="flash warn" role="status">Session verrouillée après 5 minutes d’inactivité.</div><?php endif; ?>
   <?php if ($error !== ''): ?><div class="flash err" role="alert"><?= h($error) ?></div><?php endif; ?>
@@ -63,7 +64,7 @@ $csrf = Auth::csrf();
   <form method="post" autocomplete="off">
     <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
     <label>Code de vérification
-      <input name="code" required autofocus inputmode="numeric" autocomplete="one-time-code" maxlength="14"></label>
+      <input name="code" required autofocus inputmode="numeric" autocomplete="one-time-code" maxlength="14" placeholder="000000"></label>
     <button class="btn primary" type="submit">Valider</button>
     <button class="btn" type="submit" name="cancel" value="1" formnovalidate>Annuler</button>
   </form>
@@ -72,7 +73,7 @@ $csrf = Auth::csrf();
   <form method="post">
     <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
     <label>Mot de passe
-      <input type="password" name="password" required autofocus autocomplete="current-password"></label>
+      <input type="password" name="password" required autofocus autocomplete="current-password" placeholder="••••••••••••"></label>
     <button class="btn primary" type="submit">Se connecter</button>
   </form>
   <?php endif; ?>

@@ -149,6 +149,8 @@ const php = (code) => execFileSync('php', ['-r', `require '${ROOT}/src/bootstrap
     await page.click('summary:has-text("Options avancées")'); await page.click('#btn-genid'); const licId = await page.inputValue('#lic_id');
     ok(/^LIC-\d{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(licId), 'génération : ID de licence auto-généré ' + licId);
     await page.setInputFiles('#project', zip);
+    ok(!(await page.isChecked('input[name=telemetry]')), 'génération : télémétrie décochée par défaut (zéro trafic sans consentement)');
+    await page.check('input[name=telemetry]');
     await page.click('.chip[data-months="6"]');
     const exp6 = await page.inputValue('#expiry');
     ok(new Date(exp6) > new Date(Date.now() + 170 * 864e5) && new Date(exp6) < new Date(Date.now() + 190 * 864e5), 'génération : raccourci +6 mois');
