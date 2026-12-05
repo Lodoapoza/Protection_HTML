@@ -10,7 +10,7 @@ $maxUp = ini_get('upload_max_filesize');
   <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
 
   <section class="card">
-    <h2>1 · Produit &amp; client</h2>
+    <h2><span class="step">1</span>Produit &amp; client</h2>
     <div class="grid">
       <label>Nom du logiciel / produit *
         <input name="product" required maxlength="120"></label>
@@ -29,16 +29,17 @@ $maxUp = ini_get('upload_max_filesize');
   </section>
 
   <section class="card">
-    <h2>2 · Projet à protéger</h2>
+    <h2><span class="step">2</span>Projet à protéger</h2>
     <label class="drop" id="drop">
       <input type="file" name="project" id="project" accept=".html,.htm,.zip,text/html,application/zip" required>
+      <svg class="ic big" aria-hidden="true"><use href="#i-up"/></svg>
       <strong>Choisir un fichier .html ou .zip</strong>
       <span class="muted" id="file-name">Max <?= h($maxUp) ?></span>
     </label>
   </section>
 
   <section class="card">
-    <h2>3 · Validité &amp; blocage</h2>
+    <h2><span class="step">3</span>Validité &amp; blocage</h2>
     <label>Date et heure d’expiration *
       <input type="datetime-local" id="expiry" name="expiry" required></label>
     <div class="chips" role="group" aria-label="Raccourcis de durée">

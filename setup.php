@@ -59,7 +59,7 @@ $csrf = Auth::csrf();
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1320"><meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/app.css"><title>Installation — Protection HTML</title></head>
+<script src="assets/theme.js"></script><link rel="stylesheet" href="assets/app.css"><title>Installation — Protection HTML</title></head>
 <body class="auth">
 <main class="card narrow">
   <h1><?= $resetMode ? 'Réinitialisation du mot de passe' : 'Installation' ?></h1>

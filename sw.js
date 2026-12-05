@@ -1,8 +1,8 @@
 /* Service worker : met en cache uniquement la coquille statique de l'app.
  * Les pages PHP (authentifiées, dynamiques), generate.php et telemetry.php ne sont JAMAIS mises en cache. */
-const VERSION = 'pw-v1';
+const VERSION = 'pw-v2';
 const SHELL = [
-  'offline.html', 'assets/app.css', 'assets/app.js', 'manifest.webmanifest',
+  'offline.html', 'assets/app.css', 'assets/app.js', 'assets/theme.js', 'manifest.webmanifest',
   'assets/icons/icon-192.png', 'assets/icons/icon-512.png', 'assets/icons/apple-touch-icon.png',
 ];
 const base = new URL('./', self.location).pathname;

@@ -11,6 +11,23 @@
   function net() { if (bar) bar.hidden = navigator.onLine; }
   window.addEventListener('online', net); window.addEventListener('offline', net); net();
 
+  /* ---- thème clair / sombre ---- */
+  var tt = $('#theme-toggle');
+  function isDark() {
+    var t = document.documentElement.getAttribute('data-theme');
+    return t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  function paint() { var u = tt && $('use', tt); if (u) u.setAttribute('href', isDark() ? '#i-sun' : '#i-moon'); }
+  if (tt) {
+    paint();
+    tt.addEventListener('click', function () {
+      var n = isDark() ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', n);
+      try { localStorage.setItem('pw.theme', n); } catch (e) {}
+      paint();
+    });
+  }
+
   /* ---- raccourcis de durée (+1 mois / +6 mois / +1 an) ---- */
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function toInput(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
@@ -76,7 +93,7 @@
     if (!window.fetch || !window.FormData) return; // repli : soumission classique
     ev.preventDefault();
     if (!form.reportValidity()) return;
-    btn.disabled = true; var label = btn.textContent; btn.textContent = 'Génération en cours…';
+    btn.classList.add('loading'); btn.disabled = true; var label = btn.textContent; btn.textContent = 'Génération en cours…';
     say('warn', 'Fusion du projet, tatouage et chiffrement en cours…');
     fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' }).then(function (res) {
       if (!res.ok) {
@@ -101,7 +118,7 @@
       });
     }).catch(function (e) {
       say('err', e.message || 'Échec de la génération.');
-    }).then(function () { btn.disabled = false; btn.textContent = label; });
+    }).then(function () { btn.classList.remove('loading'); btn.disabled = false; btn.textContent = label; });
   });
 
   /* ---- copier ---- */
