@@ -1,31 +1,16 @@
 <?php
 defined('PW_APP') or exit;
 
-use PW\{Service, Settings};
+use PW\Service;
 
 /** @var string $csrf */
-$author = Settings::get('author');
-$company = Settings::get('company');
-$contact = Settings::get('contact');
 $maxUp = ini_get('upload_max_filesize');
 ?>
 <form id="gen-form" class="stack" method="post" action="generate.php" enctype="multipart/form-data" autocomplete="off">
   <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
 
   <section class="card">
-    <h2>1 · Éditeur</h2>
-    <div class="grid">
-      <label>Nom et prénom de l’auteur
-        <input name="author" value="<?= h($author) ?>" placeholder="Prénom Nom" maxlength="120"></label>
-      <label>Entreprise / titulaire
-        <input name="company" value="<?= h($company) ?>" placeholder="Glocal INNOV" maxlength="120"></label>
-      <label class="span2">Contact juridique
-        <input name="contact" value="<?= h($contact) ?>" placeholder="juridique@exemple.com / +223 …" maxlength="160"></label>
-    </div>
-  </section>
-
-  <section class="card">
-    <h2>2 · Produit &amp; client</h2>
+    <h2>1 · Produit &amp; client</h2>
     <div class="grid">
       <label>Nom du logiciel / produit *
         <input name="product" required maxlength="120" placeholder="Mogoya Bulletin"></label>
@@ -44,7 +29,7 @@ $maxUp = ini_get('upload_max_filesize');
   </section>
 
   <section class="card">
-    <h2>3 · Projet à protéger</h2>
+    <h2>2 · Projet à protéger</h2>
     <label class="drop" id="drop">
       <input type="file" name="project" id="project" accept=".html,.htm,.zip,text/html,application/zip" required>
       <strong>Choisir un fichier .html ou .zip</strong>
@@ -53,7 +38,7 @@ $maxUp = ini_get('upload_max_filesize');
   </section>
 
   <section class="card">
-    <h2>4 · Validité, blocage &amp; télémétrie</h2>
+    <h2>3 · Validité &amp; blocage</h2>
     <label>Date et heure d’expiration *
       <input type="datetime-local" id="expiry" name="expiry" required></label>
     <div class="chips" role="group" aria-label="Raccourcis de durée">

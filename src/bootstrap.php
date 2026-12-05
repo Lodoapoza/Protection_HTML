@@ -11,6 +11,8 @@ if (!defined('PW_APP')) {
 }
 define('APP_ROOT', dirname(__DIR__));
 const PW_VERSION = '1.0.0';
+const PW_AUTHOR = 'Louis SAMAKE';
+const PW_COMPANY = 'Glocal INNOV';
 
 if (PHP_VERSION_ID < 80100) {
     http_response_code(500);

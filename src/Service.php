@@ -16,14 +16,11 @@ final class Service
      */
     public static function generate(array $in, string $srcPath, string $srcName): array
     {
-        $author = self::txt($in['author'] ?? '', 120);
-        $company = self::txt($in['company'] ?? '', 120);
-        $contact = self::txt($in['contact'] ?? '', 160);
+        $author = PW_AUTHOR;
+        $company = PW_COMPANY;
+        $contact = self::txt((string) cfg('CONTACT', ''), 160) ?: PW_COMPANY;
         $product = self::txt($in['product'] ?? '', 120);
         $client = self::txt($in['client'] ?? '', 160);
-        if ($author === '' && $company === '') {
-            throw new \InvalidArgumentException('Renseignez au moins le nom de l’auteur ou de l’entreprise.');
-        }
         if ($product === '' || $client === '') {
             throw new \InvalidArgumentException('Le nom du produit et le nom du client sont obligatoires.');
         }
@@ -55,7 +52,7 @@ final class Service
 
         $telemetry = !empty($in['telemetry']);
         $telUrl = $telemetry ? (string) ($in['tel_url'] ?? '') : '';
-        $titulaire = trim($author . ($author !== '' && $company !== '' ? ' - ' : '') . $company);
+        $titulaire = $author . ' - ' . $company;
         $prefix = Lic::prefix($product, (string) ($in['prefix'] ?? ''));
         $tt = Lic::telToken($lic, $keys['secret']);
 

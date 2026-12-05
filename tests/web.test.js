@@ -144,7 +144,7 @@ const php = (code) => execFileSync('php', ['-r', `require '${ROOT}/src/bootstrap
 
     // ---- génération réelle par l'interface
     await page.goto(BASE + 'index.php?tab=generate');
-    await page.fill('input[name=author]', 'Lodo Test'); await page.fill('input[name=company]', 'Glocal INNOV'); await page.fill('input[name=contact]', 'legal@exemple.test');
+    ok(!(await page.$('input[name=author]')) && !(await page.$('input[name=company]')), 'génération : plus de section Éditeur dans le formulaire');
     await page.fill('input[name=product]', 'Mogoya Bulletin'); await page.fill('input[name=client]', 'École Test Web');
     await page.click('summary:has-text("Options avancées")'); await page.click('#btn-genid'); const licId = await page.inputValue('#lic_id');
     ok(/^LIC-\d{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(licId), 'génération : ID de licence auto-généré ' + licId);
@@ -158,10 +158,9 @@ const php = (code) => execFileSync('php', ['-r', `require '${ROOT}/src/bootstrap
     await page.waitForSelector('#gen-status.ok, #gen-status.warn');
     ok((await page.textContent('#gen-status')).includes(licId), 'génération : confirmation affichée');
     const dlHtml = fs.readFileSync(outFile, 'utf8');
-    ok(dlHtml.startsWith('<!--\n====') && dlHtml.includes('LOGICIEL PROTEGE - "Mogoya Bulletin" (c) ' + new Date().getFullYear() + ' Lodo Test - Glocal INNOV') && dlHtml.includes('Licence interne : ' + licId) && dlHtml.includes('Contact juridique : legal@exemple.test'), 'génération : avertissement anti-IA en tête avec variables dynamiques');
+    ok(dlHtml.startsWith('<!--\n====') && dlHtml.includes('LOGICIEL PROTEGE - "Mogoya Bulletin" (c) ' + new Date().getFullYear() + ' Louis SAMAKE - Glocal INNOV') && dlHtml.includes('Licence interne : ' + licId) && dlHtml.includes('Contact juridique : Glocal INNOV'), 'génération : avertissement anti-IA en tête avec variables dynamiques');
     ok(/DECRYPT_MASTER_SEED: [0-9a-f]{64}/.test(dlHtml) && /FALLBACK_KEY_HEX: [0-9a-f]{64}/.test(dlHtml), 'génération : pièges à miel présents');
     ok(!dlHtml.includes('Bonjour depuis le projet') && !dlHtml.includes('rgb(10,20,30)'), 'génération : contenu du projet absent en clair (chiffré)');
-    ok((await page.inputValue('input[name=author]')) === 'Lodo Test', 'génération : paramètres éditeur mémorisés');
 
     // ---- le fichier téléchargé s'ouvre en file:// et envoie la télémétrie
     const cp = await ctx.newPage(); await cp.goto('file://' + outFile);

@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Endpoint de génération (appelé en fetch par l'onglet 1). Retourne le HTML protégé en pièce jointe. */
 require __DIR__ . '/src/bootstrap.php';
 
-use PW\{Auth, Service, Settings};
+use PW\{Auth, Service};
 
 Auth::secureHeaders();
 
@@ -51,7 +51,6 @@ if ($expiry === null) {
 }
 
 $in = [
-    'author' => $_POST['author'] ?? '', 'company' => $_POST['company'] ?? '', 'contact' => $_POST['contact'] ?? '',
     'product' => $_POST['product'] ?? '', 'client' => $_POST['client'] ?? '', 'lic_id' => $_POST['lic_id'] ?? '',
     'expiry' => $expiry, 'block_msg' => $_POST['block_msg'] ?? '', 'telemetry' => !empty($_POST['telemetry']),
     'prefix' => $_POST['prefix'] ?? '', 'tel_url' => app_base_url() . 'telemetry.php',
@@ -65,13 +64,6 @@ try {
     error_log('[generate] ' . $e);
     fail(500, 'Erreur interne lors de la génération. Consultez le journal d’erreurs PHP.');
 }
-
-// Paramètres de l'éditeur mémorisés pour les prochaines générations.
-Settings::setMany([
-    'author' => mb_substr(trim((string) $in['author']), 0, 120),
-    'company' => mb_substr(trim((string) $in['company']), 0, 120),
-    'contact' => mb_substr(trim((string) $in['contact']), 0, 160),
-]);
 
 $info = json_encode([
     'lic' => $r['lic'], 'bytes' => $r['bytes'], 'exp' => $r['exp'], 'files' => $r['files'],
