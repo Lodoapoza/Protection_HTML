@@ -25,7 +25,21 @@
     var h = $('pw-h'), m = $('pw-m'), x = $('pw-x'), u = $('pw-ui');
     if (u) u.className = 'on';
     if (h) h.textContent = title;
-    if (m) m.textContent = msg;
+    if (m) {
+      m.textContent = '';
+      var parts = String(msg).split('Glocal INNOV');
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i]) m.appendChild(document.createTextNode(parts[i]));
+        if (i < parts.length - 1) {
+          var lnk = document.createElement('a');
+          lnk.href = 'https://glocal-innov.com';
+          lnk.target = '_blank';
+          lnk.rel = 'noopener noreferrer';
+          lnk.textContent = 'Glocal INNOV';
+          m.appendChild(lnk);
+        }
+      }
+    }
     if (x) { x.innerHTML = ''; if (extra) x.appendChild(extra); }
   }
 
@@ -153,7 +167,7 @@
       ct.textContent = 'Contact : ' + C.ct;
       box.appendChild(ct);
     }
-    show('Licence expirée', C.blk || 'Votre licence a expiré.', box);
+    show('Licence expirée', C.blk || 'Votre licence a expiré.\nVeuillez contacter Glocal INNOV pour obtenir une clé de renouvellement.', box);
   }
 
   function unlock() {

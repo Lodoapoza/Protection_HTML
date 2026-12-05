@@ -18,9 +18,9 @@ $maxUp = ini_get('upload_max_filesize');
         </div>
         <div class="grid">
           <label>Nom du logiciel / produit *
-            <input name="product" required maxlength="120" placeholder="Ex : Mogoya Bulletin"></label>
+            <input name="product" required maxlength="120"></label>
           <label>Client / société destinataire *
-            <input name="client" required maxlength="160" placeholder="Ex : Entreprise Durand"></label>
+            <input name="client" required maxlength="160"></label>
         </div>
         <details><summary>Options avancées</summary>
           <div class="grid">

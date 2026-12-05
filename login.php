@@ -64,7 +64,7 @@ $csrf = Auth::csrf();
   <form method="post" autocomplete="off">
     <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
     <label>Code de vérification
-      <input name="code" required autofocus inputmode="numeric" autocomplete="one-time-code" maxlength="14" placeholder="000000"></label>
+      <input name="code" required autofocus inputmode="numeric" autocomplete="one-time-code" maxlength="14"></label>
     <button class="btn primary" type="submit">Valider</button>
     <button class="btn" type="submit" name="cancel" value="1" formnovalidate>Annuler</button>
   </form>
@@ -73,7 +73,7 @@ $csrf = Auth::csrf();
   <form method="post">
     <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
     <label>Mot de passe
-      <input type="password" name="password" required autofocus autocomplete="current-password" placeholder="••••••••••••"></label>
+      <input type="password" name="password" required autofocus autocomplete="current-password"></label>
     <button class="btn primary" type="submit">Se connecter</button>
   </form>
   <?php endif; ?>

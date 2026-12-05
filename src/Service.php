@@ -8,7 +8,7 @@ defined('PW_APP') or exit;
 /** Cas d'usage : génération d'un fichier protégé, renouvellement. */
 final class Service
 {
-    public const DEFAULT_BLOCK = "Votre licence a expiré.\nVeuillez contacter l'éditeur pour obtenir une clé de renouvellement.";
+    public const DEFAULT_BLOCK = "Votre licence a expiré.\nVeuillez contacter Glocal INNOV pour obtenir une clé de renouvellement.";
 
     /**
      * @param array<string,mixed> $in author, company, contact, product, client, lic_id, expiry(ts), block_msg, telemetry(bool), prefix, tel_url
