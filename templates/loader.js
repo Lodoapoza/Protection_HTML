@@ -22,7 +22,8 @@
     return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
   function show(title, msg, extra) {
-    var h = $('pw-h'), m = $('pw-m'), x = $('pw-x');
+    var h = $('pw-h'), m = $('pw-m'), x = $('pw-x'), u = $('pw-ui');
+    if (u) u.className = 'on';
     if (h) h.textContent = title;
     if (m) m.textContent = msg;
     if (x) { x.innerHTML = ''; if (extra) x.appendChild(extra); }
@@ -109,7 +110,6 @@
   }
 
   function unlock() {
-    show('Chargement…', 'Déchiffrement en cours.');
     setTimeout(function () {
       try {
         var mask = nacl.hash(new Uint8Array(Array.prototype.concat.call([].slice.call(P), [].slice.call(S)))).subarray(0, 32);
