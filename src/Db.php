@@ -109,6 +109,10 @@ CREATE TABLE login_attempts (ip TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX idx_login_ip ON login_attempts(ip, ts);
 PRAGMA user_version = 1;
 SQL);
+            $v = 1;
+        }
+        if ($v < 2) {
+            $pdo->exec("ALTER TABLE licenses ADD COLUMN revoked_at INTEGER NOT NULL DEFAULT 0; ALTER TABLE licenses ADD COLUMN reinstated_at INTEGER NOT NULL DEFAULT 0; ALTER TABLE licenses ADD COLUMN revoke_msg TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 2;");
         }
     }
 }

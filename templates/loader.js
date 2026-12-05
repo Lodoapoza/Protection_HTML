@@ -76,6 +76,53 @@
     } catch (e) {}
   }
 
+  /* ---- révocation à distance : verdict signé par le serveur (Ed25519), contrôle silencieux en arrière-plan ---- */
+  var CSS = ''; try { var st = document.querySelector('style'); CSS = st ? st.textContent : ''; } catch (e) {}
+  var DEFAULT_REV = 'Cette licence a été désactivée par l’éditeur.';
+  function verdict(r) {
+    try {
+      if (!r || typeof r.t !== 'number') return null;
+      var m = (r.r === 1 ? 'REVOKE|' + C.lic + '|' + r.t + '|' + String(r.m || '') : 'OK|' + C.lic + '|' + r.t);
+      return nacl.sign.detached.verify(enc(m), b64d(r.s), b64d(T.pk)) ? r : null;
+    } catch (e) { return null; }
+  }
+  function storedRevoke() {
+    try { var r = JSON.parse(store('pw.rev.' + C.lic) || 'null'); return r && r.r === 1 ? verdict(r) : null; } catch (e) { return null; }
+  }
+  function revoked(v) {
+    v = v || storedRevoke() || {};
+    var box = document.createElement('div');
+    if (C.ct) { var ct = document.createElement('p'); ct.className = 'pw-small'; ct.textContent = 'Contact : ' + C.ct; box.appendChild(ct); }
+    show('Licence révoquée', v.m || DEFAULT_REV, box);
+  }
+  /* Remplace une page déjà affichée par l'écran « révoquée » (verdict reçu après l'ouverture). */
+  function hardRevoke(v) {
+    document.open();
+    document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Licence</title><style>' + CSS +
+      '</style></head><body><div id="pw-ui" class="on"><div class="pw-card"><h1 id="pw-h"></h1><p id="pw-m"></p><div id="pw-x"></div></div></div></body></html>');
+    document.close();
+    revoked(v);
+  }
+  var revokedNow = null;
+  /* Contrôle en ligne : jamais bloquant. Hors-ligne ou injoignable : rien ne se passe. */
+  function remoteCheck(onRevoked) {
+    if (!C.tm || typeof fetch !== 'function') return;
+    try {
+      var s = window.screen || {};
+      var raw = [navigator.userAgent, navigator.language, s.width + 'x' + s.height, s.colorDepth, navigator.hardwareConcurrency, navigator.platform, new Date().getTimezoneOffset()].join('|');
+      var fp = hex(nacl.hash(enc(raw))).slice(0, 16);
+      var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+      fetch(C.tm, { method: 'POST', cache: 'no-store', body: JSON.stringify({ l: C.lic, t: C.tt, e: 'open', f: fp, z: tz, c: rolled ? 1 : 0 }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          var v = verdict(j), cur = storedRevoke();
+          if (v && v.r === 1) { store('pw.rev.' + C.lic, JSON.stringify(v)); revokedNow = v; onRevoked(v); }
+          else if (v && v.r === 0 && cur && v.t > cur.t) { store('pw.rev.' + C.lic, ''); if (onRevoked.reinstated) onRevoked.reinstated(); }
+        })
+        .catch(function () {});
+    } catch (e) {}
+  }
+
   function blocked(exp) {
     ping('blocked');
     var box = document.createElement('div');
@@ -111,6 +158,7 @@
 
   function unlock() {
     setTimeout(function () {
+      if (revokedNow) return; // verdict déjà reçu : l'écran « révoquée » est affiché
       try {
         var mask = nacl.hash(new Uint8Array(Array.prototype.concat.call([].slice.call(P), [].slice.call(S)))).subarray(0, 32);
         var wk = b64d(T.k), key = new Uint8Array(32);
@@ -121,7 +169,7 @@
         if (typeof DecompressionStream === 'undefined') return show('Navigateur trop ancien', 'Utilisez une version récente de Chrome, Edge, Firefox ou Safari.');
         var stream = new Blob([plain]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
         new Response(stream).text().then(function (html) {
-          ping('open');
+          if (revokedNow) return;
           document.open(); document.write(html); document.close();
         }, function () { show('Fichier invalide', 'Décompression impossible.'); });
       } catch (e) {
@@ -131,5 +179,16 @@
   }
 
   var exp = effectiveExp();
-  if (now > exp) blocked(exp); else unlock();
+  var late = function (v) { hardRevoke(v); };
+  if (storedRevoke()) {
+    revoked();
+    ping('blocked');
+    remoteCheck(function () {}); // un rétablissement éventuel est lu en silence
+    var chk = setInterval(function () { if (!storedRevoke()) { clearInterval(chk); location.reload(); } }, 1500);
+  } else if (now > exp) {
+    blocked(exp);
+  } else {
+    unlock();               // ouverture immédiate, sans attendre le réseau
+    remoteCheck(late);      // vérification silencieuse en parallèle
+  }
 })();

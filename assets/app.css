@@ -167,8 +167,9 @@ summary{cursor:pointer;font-weight:600;font-size:.9rem;min-height:32px;display:f
 summary::-webkit-details-marker{display:none}
 summary::after{content:"";width:6px;height:6px;margin-left:.6rem;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}
 details[open]>summary::after{transform:rotate(225deg)}
-details.del{border:0;padding:0}details.del summary{color:var(--bad)}
-details.del form{display:flex;flex-direction:column;gap:.5rem;margin-top:.5rem;min-width:220px}
+details.del,details.rev{border:0;padding:0}details.del summary{color:var(--bad)}
+details.del form,details.rev form{display:flex;flex-direction:column;gap:.5rem;margin-top:.5rem;min-width:220px}
+form.rev{margin:0 0 .4rem}
 .steps{padding-left:1.2rem}.steps li{margin:0 0 1.1rem}.steps textarea{margin:.5rem 0}
 .result{border-color:var(--brand);border-left-width:4px}
 .offline{position:fixed;left:0;right:0;bottom:var(--tab-h);background:var(--ink);color:var(--bg);text-align:center;padding:.55rem;z-index:50;font-weight:600;font-size:.88rem}

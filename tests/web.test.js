@@ -169,6 +169,48 @@ const php = (code) => execFileSync('php', ['-r', `require '${ROOT}/src/bootstrap
     const decryptedDom = await cp.content(); fs.writeFileSync(OUT + '/decrypted_dom.html', decryptedDom);
     await sleep(1200);
 
+    // ---- ouverture silencieuse : un serveur lent ne retarde jamais l'affichage
+    await ctx.route('**/telemetry.php', async (r) => { await sleep(4000); await r.continue(); });
+    const slow = await ctx.newPage(); const t0 = Date.now(); await slow.goto('file://' + outFile);
+    await slow.waitForSelector('#hello', { timeout: 8000 });
+    ok(Date.now() - t0 < 2500, 'silencieux : le fichier s’affiche sans attendre la réponse du serveur (' + (Date.now() - t0) + ' ms)');
+    await slow.close(); await ctx.unroute('**/telemetry.php');
+
+    // ---- révocation à distance
+    const MSG = 'Licence suspendue <img src=x onerror="window.__xss=1"> & <b>gras</b> pour impayé.';
+    const row = () => page.locator(`tr:has(code:text-is("${licId}"))`);
+    await page.goto(BASE + 'index.php?tab=registry');
+    await row().locator('details.rev summary').click();
+    await row().locator('textarea[name=message]').fill('x');
+    await row().locator('details.rev button').click();
+    ok((await page.textContent('.flash.err')).includes('message'), 'révocation : message obligatoire');
+    await row().locator('details.rev summary').click();
+    await row().locator('textarea[name=message]').fill(MSG);
+    await row().locator('details.rev button').click();
+    ok((await page.textContent('.flash.ok')).includes('révoquée'), 'révocation : licence révoquée depuis le registre');
+    ok((await row().textContent()).includes('Révoquée'), 'révocation : statut visible dans le registre');
+    ok((await row().locator('img, b').count()) === 0 && !(await page.evaluate(() => window.__xss)) && (await row().textContent()).includes('<img src=x'), 'XSS : le message est échappé dans le registre');
+    const rp2 = await ctx.newPage(); await rp2.goto('file://' + outFile);
+    await rp2.waitForSelector('#pw-h', { state: 'visible', timeout: 8000 });
+    ok((await rp2.textContent('#pw-h')) === 'Licence révoquée' && (await rp2.textContent('#pw-m')) === MSG && !(await rp2.content()).includes('Bonjour depuis le projet'), 'révocation : écran avec le message saisi, dès que le fichier détecte Internet');
+    await ctx.setOffline(true);
+    const rp3 = await ctx.newPage(); await rp3.goto('file://' + outFile);
+    await rp3.waitForSelector('#pw-h', { state: 'visible', timeout: 8000 });
+    ok((await rp3.textContent('#pw-h')) === 'Licence révoquée' && (await rp3.textContent('#pw-m')) === MSG, 'révocation : reste bloqué ensuite avec le message, même hors-ligne');
+    await ctx.setOffline(false);
+    // faux verdict "rétabli" non signé : ne débloque pas
+    await rp3.evaluate((id) => { const r = JSON.parse(localStorage.getItem('pw.rev.' + id)); r.r = 0; localStorage.setItem('pw.rev.' + id, JSON.stringify(r)); }, licId);
+    await rp3.reload(); await rp3.waitForSelector('#pw-h', { state: 'visible', timeout: 8000 });
+    ok((await rp3.textContent('#pw-h')) === 'Licence révoquée', 'révocation : verdict falsifié localement sans effet');
+    await page.goto(BASE + 'index.php?tab=registry');
+    await row().locator('button[value=reinstate_license]').click();
+   
+    const rp4 = await ctx.newPage(); await rp4.goto('file://' + outFile);
+    await rp4.waitForSelector('#hello', { timeout: 8000 });
+    ok(true, 'révocation : licence rétablie -> le fichier se rouvre en ligne');
+    ok(!(await rp2.evaluate(() => window.__xss)) && (await rp2.locator('#pw-m img, #pw-m b').count()) === 0, 'XSS : le message de révocation s’affiche en texte brut côté client');
+    await rp2.close(); await rp3.close(); await rp4.close();
+
     // ---- registre + scanner
     await page.goto(BASE + 'index.php?tab=registry');
     ok((await page.textContent('table')).includes(licId) && (await page.textContent('table')).includes('js-nacl-v1'), 'registre : licence listée avec sa variante');
@@ -240,7 +282,7 @@ const php = (code) => execFileSync('php', ['-r', `require '${ROOT}/src/bootstrap
     await df0.locator('input[name=confirm]').fill(licId.toLowerCase()); await df0.locator('button').click();
     ok((await page.textContent('.flash.ok')).includes('supprimée') && !(await page.textContent('main')).includes('Mogoya Bulletin'), 'suppression : licence retirée du registre');
     ok(Number(php(`echo count(\\PW\\Db::all("SELECT 1 FROM renewals WHERE lic_id = '${licId}'")) + count(\\PW\\Db::all("SELECT 1 FROM telemetry WHERE lic_id = '${licId}'")) + count(\\PW\\Db::all("SELECT 1 FROM alerts WHERE lic_id = '${licId}'"));`)) === 0, 'suppression : renouvellements, pings et alertes associés supprimés');
-    ok((await post({ l: licId, t: tt, e: 'open', f: 'abcdef012345', z: 'Africa/Bamako' })).status === 403, 'suppression : le ping d’un fichier supprimé est refusé');
+    ok(await (async () => { const j = await (await post({ l: licId, t: tt, e: 'open' })).json(); return j.r === 1; })(), 'suppression : un fichier supprimé reçoit un verdict « révoqué » signé');
     ok((await fetch(BASE + 'generate.php', { method: 'POST' })).status === 401, 'suppression : (contrôle) endpoints toujours protégés');
 
     // ---- désactivation 2FA

@@ -50,7 +50,7 @@ $maxUp = ini_get('upload_max_filesize');
     <label>Message d’expiration
       <textarea name="block_msg" rows="4" maxlength="1000"><?= h(Service::DEFAULT_BLOCK) ?></textarea></label>
     <label class="check"><input type="checkbox" name="telemetry" value="1" checked>
-      <span>Télémétrie &amp; détection d’anomalies</span></label>
+      <span>Télémétrie, anomalies &amp; révocation à distance</span></label>
   </section>
 
   <div class="actions sticky">

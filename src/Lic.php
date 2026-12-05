@@ -55,6 +55,17 @@ final class Lic
         return ['payload' => $payload, 'sig' => sodium_crypto_sign_detached($payload, $sk)];
     }
 
+    /** Réponse signée du contrôle à distance (verifiée par le fichier protégé). */
+    public static function statusReply(string $licId, bool $revoked, int $t, string $sk, string $note = ''): array
+    {
+        $msg = ($revoked ? 'REVOKE|' : 'OK|') . $licId . '|' . $t . ($revoked ? '|' . $note : '');
+        $out = ['r' => $revoked ? 1 : 0, 't' => $t, 's' => base64_encode(sodium_crypto_sign_detached($msg, $sk))];
+        if ($revoked) {
+            $out['m'] = $note;
+        }
+        return $out;
+    }
+
     public static function renewalMessage(string $licId, int $exp): string
     {
         return 'RENEW|' . $licId . '|' . $exp;

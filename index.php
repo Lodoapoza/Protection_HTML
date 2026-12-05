@@ -69,6 +69,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 header('Location: index.php?tab=registry');
                 exit;
 
+            case 'revoke_license':
+            case 'reinstate_license':
+                $tab = 'registry';
+                $id = Lic::normalizeId((string) ($_POST['lic_id'] ?? ''));
+                $rev = $action === 'revoke_license';
+                $note = trim((string) preg_replace('/\s+/u', ' ', (string) ($_POST['message'] ?? '')));
+                if ($rev && mb_strlen($note) < 3) {
+                    throw new InvalidArgumentException('Saisissez le message que le client verra (3 caractères minimum).');
+                }
+                $note = mb_substr($note, 0, 400);
+                $n = Db::run($rev ? 'UPDATE licenses SET revoked_at = ?, revoke_msg = ? WHERE lic_id = ?' : 'UPDATE licenses SET reinstated_at = MAX(CAST(? AS INTEGER), revoked_at + 1, reinstated_at + 1), revoked_at = 0, revoke_msg = \'\' WHERE lic_id = ?', $rev ? [time(), $note, $id] : [time(), $id])->rowCount();
+                if ($n === 0) {
+                    throw new InvalidArgumentException('Licence introuvable.');
+                }
+                Auth::flash('ok', $rev ? 'Licence ' . $id . ' révoquée : elle sera bloquée à la prochaine ouverture du fichier en ligne.' : 'Licence ' . $id . ' rétablie.');
+                header('Location: index.php?tab=registry');
+                exit;
+
             case 'save_alerts':
                 Settings::setMany([
                     'alert_email' => trim((string) ($_POST['alert_email'] ?? '')),

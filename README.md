@@ -44,3 +44,7 @@ Les deux derniers nécessitent Node et Playwright.
 ## Verrouillage automatique
 
 Après **5 minutes d'inactivité**, la session est détruite côté serveur et l'écran retourne à la page de connexion (le délai peut être changé avec `'IDLE_TIMEOUT' => 300` dans `config.local.php`, en secondes).
+
+## Révocation à distance
+
+Dans **Registre**, « Révoquer » (message obligatoire, affiché au client) bloque la licence dès que le fichier du client détecte Internet ; « Rétablir » la réactive. Le contrôle est silencieux et ne retarde jamais l'ouverture : le fichier s'affiche aussitôt, puis se verrouille si le serveur répond « révoquée ». Le verdict est signé (Ed25519) et mémorisé : hors-ligne, le fichier reste bloqué. La suppression d'une licence la révoque aussi. Nécessite l'option « Télémétrie » à la génération ; un client qui n'est jamais en ligne n'est pas atteint.
