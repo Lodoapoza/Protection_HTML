@@ -80,15 +80,26 @@ final class Watermark
         ];
     }
 
+    /** Blocs jamais modifiés : le code et les données ne doivent contenir aucune marque. */
+    private const RAW = '~<!--.*?-->|<(script|style|textarea|pre|code|noscript|option|select|svg|template)\b[^>]*>.*?</\1\s*>~is';
+
     /**
      * Tatoue le HTML clair (avant chiffrement) : ZW dans <title> et dans quelques
-     * nœuds texte, bloc CSS fantôme, commentaires et script-leurre.
+     * nœuds texte, bloc CSS fantôme, commentaires, script-leurre et protections anti-copie.
+     * Les blocs <script>/<style>/commentaires… sont isolés d'abord puis restaurés à l'identique.
      */
     public static function injectPlain(string $html, string $licId, string $secret): string
     {
         $zw = self::zw($licId);
         $hp = self::honeypots($licId, $secret);
         $css = self::cssMark($licId, $secret);
+
+        $blocks = [];
+        $html = (string) preg_replace_callback(self::RAW, static function (array $m) use (&$blocks): string {
+            $k = "\x00PW" . count($blocks) . "\x00";
+            $blocks[$k] = $m[0];
+            return $k;
+        }, $html);
 
         // 1. <title>
         $html = (string) preg_replace_callback(
@@ -98,26 +109,19 @@ final class Watermark
             1
         );
 
-        // 2. quelques nœuds texte du <body> (hors script/style/textarea/pre/code/title).
-        $parts = preg_split('/(<!--.*?-->|<[^>]*>)/s', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+        // 2. quelques nœuds texte du <body> (jamais dans le code ni dans les attributs).
+        $parts = preg_split('/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
         if (is_array($parts)) {
-            $skip = null;
             $eligible = [];
             $inBody = stripos($html, '<body') === false;
             foreach ($parts as $i => $p) {
                 if ($i % 2 === 1) {
-                    if (preg_match('~^<(/?)([a-z0-9]+)~i', $p, $t)) {
-                        $name = strtolower($t[2]);
-                        if ($name === 'body' && $t[1] === '') {
-                            $inBody = true;
-                        }
-                        if (in_array($name, ['script', 'style', 'textarea', 'pre', 'code', 'title', 'noscript', 'option'], true)) {
-                            $skip = $t[1] === '/' ? null : $name;
-                        }
+                    if (preg_match('~^<body\b~i', $p)) {
+                        $inBody = true;
                     }
                     continue;
                 }
-                if ($skip === null && $inBody && strlen(trim($p)) >= 30 && preg_match('/\S\s+\S/u', $p)) {
+                if ($inBody && strlen(trim($p)) >= 30 && preg_match('/\S\s+\S/u', $p) && !preg_match('/[\x00{};="<>`$]/', $p)) {
                     $eligible[] = $i;
                 }
             }
@@ -135,25 +139,40 @@ final class Watermark
 
         // 3. CSS fantôme + piège à miel CSS
         $style = '<style>/* FALLBACK_KEY_HEX: ' . $hp['fallback'] . ' */:root{--wm-id:"' . $css['id'] . '";--wm-tint:' . $css['tint'] . ';}</style>';
-        if (preg_match('~</head>~i', $html)) {
-            $html = (string) preg_replace('~</head>~i', $style . '</head>', $html, 1);
-        } else {
-            $html = $style . $html;
-        }
+        $html = self::insertBefore($html, '</head>', $style, false) ?? $style . $html;
 
         // 4. commentaire leurre après <body>, script leurre avant </body>
         $bait = '<!-- LEGACY_API_KEY: ' . $hp['legacy'] . ' -->';
-        if (preg_match('~<body\b[^>]*>~i', $html)) {
-            $html = (string) preg_replace_callback('~<body\b[^>]*>~i', static fn(array $m): string => $m[0] . $bait, $html, 1);
+        if (preg_match('~<body\b[^>]*>~i', $html, $bm, PREG_OFFSET_CAPTURE)) {
+            $at = $bm[0][1] + strlen($bm[0][0]);
+            $html = substr($html, 0, $at) . $bait . substr($html, $at);
         } else {
             $html .= $bait;
         }
         $js = '<script>/* ADMIN_OVERRIDE_TOKEN=' . $hp['override'] . ' */</script>';
-        if (preg_match('~</body>~i', $html)) {
-            $html = (string) preg_replace_callback('~</body>~i', static fn(array $m): string => $js . $m[0], $html, 1);
+        $html = self::insertBefore($html, '</body>', $js, true) ?? $html . $js;
+
+        // 5. protections anti-copie (clic droit, glisser, raccourcis développeur) placées en tête
+        if (preg_match('~<head\b[^>]*>~i', $html, $hm, PREG_OFFSET_CAPTURE)) {
+            $at = $hm[0][1] + strlen($hm[0][0]);
+            $html = substr($html, 0, $at) . self::GUARD . substr($html, $at);
         } else {
-            $html .= $js;
+            $html = self::GUARD . $html;
         }
-        return $html;
+
+        return strtr($html, $blocks);
+    }
+
+    /** Bloque clic droit, glisser-déposer et raccourcis d'inspection / enregistrement / code source. */
+    public const GUARD = '<script>(function(){var b=function(e){e.preventDefault();e.stopPropagation();return false};'
+        . 'document.addEventListener("contextmenu",b,true);document.addEventListener("dragstart",b,true);'
+        . 'document.addEventListener("keydown",function(e){var k=(e.key||"").toLowerCase(),c=e.ctrlKey||e.metaKey;'
+        . 'if(e.keyCode===123||k==="f12"||(c&&(k==="u"||k==="s"))||(c&&e.shiftKey&&(k==="i"||k==="j"||k==="c"))||(e.metaKey&&e.altKey&&(k==="i"||k==="j"||k==="u"||k==="c"))){b(e)}},true)})();</script>';
+
+    /** Insère $ins avant la première (ou dernière) occurrence de $tag ; null si absente. */
+    private static function insertBefore(string $html, string $tag, string $ins, bool $last): ?string
+    {
+        $pos = $last ? strripos($html, $tag) : stripos($html, $tag);
+        return $pos === false ? null : substr($html, 0, $pos) . $ins . substr($html, $pos);
     }
 }

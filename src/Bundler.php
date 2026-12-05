@@ -118,6 +118,13 @@ final class Bundler
     private function processHtml(string $html, string $baseDir): string
     {
         $this->deferred = [];
+        // Les scripts inline et commentaires sont isolés : ils ne doivent jamais être réécrits.
+        $masked = [];
+        $html = (string) preg_replace_callback('~<!--.*?-->|<script\b(?![^>]*\bsrc\s*=)[^>]*>.*?</script\s*>~is', static function (array $m) use (&$masked): string {
+            $k = "\x00PB" . count($masked) . "\x00";
+            $masked[$k] = $m[0];
+            return $k;
+        }, $html);
         $html = (string) preg_replace('~<base\b[^>]*>~i', '', $html);
 
         // Blocs <style> et attributs style="" (avant l'injection des scripts).
@@ -139,19 +146,18 @@ final class Bundler
 
         if ($this->deferred !== []) {
             $tail = implode("\n", $this->deferred);
-            $html = preg_match('~</body>~i', $html)
-                ? (string) preg_replace_callback('~</body>~i', static fn(array $m): string => $tail . $m[0], $html, 1)
-                : $html . $tail;
+            $pos = strripos($html, '</body>');
+            $html = $pos !== false ? substr($html, 0, $pos) . $tail . substr($html, $pos) : $html . $tail;
         }
         if (!preg_match('~<meta[^>]+charset~i', $html)) {
             $html = preg_match('~<head\b[^>]*>~i', $html)
                 ? (string) preg_replace_callback('~<head\b[^>]*>~i', static fn(array $m): string => $m[0] . '<meta charset="utf-8">', $html, 1)
                 : '<meta charset="utf-8">' . $html;
         }
-        if (!preg_match('~<!doctype~i', $html)) {
+        if (!preg_match('~<!doctype~i', strtr($html, $masked))) {
             $html = "<!DOCTYPE html>\n" . $html;
         }
-        return $html;
+        return strtr($html, $masked);
     }
 
     private function processLink(string $tag, string $baseDir): string

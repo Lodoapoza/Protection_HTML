@@ -34,6 +34,15 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     ok((await page.title()).startsWith('Mogoya Bulletin'), 'valide : titre du projet');
     const html = await page.content();
     ok(/[​‌]{24,}/.test(html), 'valide : filigrane invisible présent dans le DOM');
+    ok(await page.evaluate(() => window.tplOK === true && window.reOK === true), 'valide : JS avec gabarits </option></span> et regex <!-- intact (aucune marque dans le code)');
+    const g = await page.evaluate(() => {
+      const r = {}; const ce = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); document.body.dispatchEvent(ce); r.ctx = ce.defaultPrevented;
+      for (const [n, init] of [['f12', { key: 'F12', keyCode: 123 }], ['ctrlu', { key: 'u', ctrlKey: true }], ['ctrls', { key: 's', ctrlKey: true }], ['inspect', { key: 'I', ctrlKey: true, shiftKey: true }], ['ctrlp', { key: 'p', ctrlKey: true }], ['ctrlc', { key: 'c', ctrlKey: true }]]) {
+        const ke = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true }); document.dispatchEvent(ke); r[n] = ke.defaultPrevented; }
+      return r; });
+    ok(g.ctx, 'anti-copie : clic droit bloqué');
+    ok(g.f12 && g.ctrlu && g.ctrls && g.inspect, 'anti-copie : F12, Ctrl+U, Ctrl+S, Ctrl+Maj+I bloqués');
+    ok(!g.ctrlp && !g.ctrlc, 'anti-copie : impression (Ctrl+P) et copie (Ctrl+C) restent possibles');
     ok(errors.length === 0, 'valide : aucune erreur JS ' + errors.join(';'));
     await page.close();
   }

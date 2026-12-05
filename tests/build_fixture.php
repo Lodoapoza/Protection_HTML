@@ -37,7 +37,12 @@ $z->addFromString('site/index.html', <<<'HTML'
 <p>Un second paragraphe avec encore assez de texte pour être éligible au tatouage Unicode.</p>
 <img id="logo" src="img/logo.png" alt="logo">
 <div id="bgbox" style="background-image:url('img/logo.png');width:40px;height:30px"></div>
-<script>window.inlineRan = true; document.title += ' ✓';</script>
+<script>window.inlineRan = true; document.title += ' ✓';
+const tpl = `<optgroup label="x">${'a'}<option>un texte assez long pour etre eligible au tatouage unicode</option></optgroup>
+  <span class="badge">${'b'}</span> encore un texte assez long pour etre eligible au tatouage ici`;
+window.tplOK = tpl.length > 50 && !/[\u200B\u200C]/.test(tpl);
+const re = /<!--x-->/; window.reOK = re.test('<!--x-->');</script>
+<template id="t1"><p>Un modele de texte assez long pour etre eligible au tatouage unicode</p></template>
 </body></html>
 HTML);
 $z->addFromString('site/css/main.css', "@import url('theme.css');\nbody{font-family:Fontx,sans-serif}\n#hello{color:rgb(1,2,3)}\n@font-face{font-family:Fontx;src:url('../fonts/x.woff2') format('woff2')}\n.logo{background:url(../img/logo.png)}");

@@ -48,6 +48,22 @@ t(!preg_match('/[^\x{200B}\x{200C}]/u', $zw), 'Filigrane : uniquement des caract
 $html = Watermark::injectPlain('<html><head><title>T</title></head><body><p>Un paragraphe assez long pour recevoir une marque invisible ici.</p></body></html>', 'LIC-2026-AAAA-1111', $k['secret']);
 t(count(Watermark::decodeAll($html)) >= 2 && str_contains($html, '--wm-id') && str_contains($html, 'FALLBACK_KEY_HEX'), 'Filigrane : titre + texte + CSS + piège injectés');
 
+// --- Non-régression : aucune marque dans le code (bug <\/option> dans un gabarit JS)
+$proj = "<!DOCTYPE html><html><head><title>P</title><style>.a{color:red}</style></head><body><h1>Un titre assez long pour recevoir une marque</h1>"
+    . "<script>const t = `<optgroup>\${a}<option>un texte assez long pour etre eligible ici</option></optgroup> <span>texte assez long pour etre eligible</span>`;\n"
+    . "if (a < b && c > d) { x = '</div> et un texte tres long qui ressemble a du contenu eligible'; }</script>"
+    . "<!-- un commentaire assez long pour etre eligible au tatouage unicode --><p>Un paragraphe de texte assez long pour recevoir une marque.</p></body></html>";
+$w = Watermark::injectPlain($proj, 'LIC-2026-AAAA-1111', $k['secret']);
+preg_match_all('~<script\b[^>]*>.*?</script>~is', $w, $sb);
+$bad = 0; foreach ($sb[0] as $blk) { if (preg_match('/[\x{200B}\x{200C}]/u', $blk)) { $bad++; } }
+t($bad === 0, 'Filigrane : aucune marque invisible dans les <script> (régression gabarits JS)');
+t(str_contains($w, "const t = `<optgroup>\${a}<option>un texte assez long pour etre eligible ici</option></optgroup> <span>texte assez long pour etre eligible</span>`;\nif (a < b && c > d) { x = '</div> et un texte tres long qui ressemble a du contenu eligible'; }"), 'Filigrane : code JS restitué à l’identique');
+t(str_contains($w, '<!-- un commentaire assez long pour etre eligible au tatouage unicode -->'), 'Filigrane : commentaires originaux inchangés');
+t(count(Watermark::decodeAll($w)) >= 2, 'Filigrane : marques tout de même présentes dans le titre / le texte');
+t(str_contains($w, 'addEventListener("contextmenu"') && strpos($w, 'contextmenu') < strpos($w, '<h1>'), 'Anti-copie : garde clic droit injecté en tête');
+$b = Bundler::fromHtmlString('<html><head></head><body><script>var s="</body> et <link rel=\'stylesheet\' href=\'a.css\'>";</script><p>x</p></body></html>');
+t(str_contains($b['html'], 'var s="</body> et <link rel=\'stylesheet\' href=\'a.css\'>";'), 'Bundler : balises dans une chaîne JS jamais réécrites');
+
 // --- Texte juridique : bloc exact, anti-injection de commentaire
 $legal = Legal::block('Mogoya --> Bulletin', 'Prénom Nom - Glocal INNOV', 'LIC-1', "a@b.c\n--><script>", 2026);
 t(str_contains($legal, 'LOGICIEL PROTEGE - "Mogoya - Bulletin" (c) 2026 Prénom Nom - Glocal INNOV'), 'Légal : variables injectées');
