@@ -21,6 +21,9 @@ tar -c \
   --exclude='./config.local.php' --exclude='./data/*' \
   . | tar -x -C "$TARGET"
 
+# Droits lisibles par le serveur web (le dépôt cPanel peut créer des fichiers en 600/700).
+find "$TARGET" -path "$TARGET/data" -prune -o -type d -exec chmod 755 {} +
+find "$TARGET" -path "$TARGET/data" -prune -o -type f ! -name config.local.php -exec chmod 644 {} +
 mkdir -p "$TARGET/data"
-chmod 700 "$TARGET/data" 2>/dev/null || true
+chmod 700 "$TARGET/data"
 echo "Déployé vers $TARGET"
