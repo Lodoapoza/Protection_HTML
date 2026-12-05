@@ -7,7 +7,7 @@ $icons = ['generate' => 'gen', 'renew' => 'renew', 'registry' => 'reg', 'telemet
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b9b80">
+<meta name="theme-color" content="#ffffff">
 <meta name="robots" content="noindex,nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -17,7 +17,7 @@ $icons = ['generate' => 'gen', 'renew' => 'renew', 'registry' => 'reg', 'telemet
 <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
 <script src="assets/theme.js"></script>
 <link rel="stylesheet" href="assets/app.css">
-<title><?= h($title) ?> — Protection HTML</title>
+<title>Protection HTML — Glocal INNOV</title>
 </head>
 <body data-idle="<?= (int) PW\Auth::idle() ?>">
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -34,7 +34,7 @@ $icons = ['generate' => 'gen', 'renew' => 'renew', 'registry' => 'reg', 'telemet
 </svg>
 <div class="shell">
   <aside class="side">
-    <a class="brand" href="index.php"><img src="assets/icons/icon-192.png" alt="" width="36" height="36"><span>Protection HTML</span></a>
+    <a class="brand" href="index.php" aria-label="Protection HTML"><img src="assets/logo.png" alt="Glocal INNOV" width="132" height="43"></a>
     <nav class="nav" aria-label="Sections">
       <?php foreach (TABS as $key => [$label]): ?>
         <a href="index.php?tab=<?= h($key) ?>" class="<?= $key === $tab ? 'active' : '' ?>"<?= $key === $tab ? ' aria-current="page"' : '' ?>>

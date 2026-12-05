@@ -57,11 +57,12 @@ $csrf = Auth::csrf();
 ?><!DOCTYPE html>
 <html lang="fr"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b1320"><meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#ffffff"><meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
-<script src="assets/theme.js"></script><link rel="stylesheet" href="assets/app.css"><title>Installation — Protection HTML</title></head>
+<script src="assets/theme.js"></script><link rel="stylesheet" href="assets/app.css"><title>Protection HTML — Glocal INNOV</title></head>
 <body class="auth">
 <main class="card narrow">
+  <img class="logo" src="assets/logo.png" alt="Glocal INNOV" width="168" height="54">
   <h1><?= $resetMode ? 'Réinitialisation du mot de passe' : 'Installation' ?></h1>
   <p class="muted"><?= $resetMode ? 'Choisissez un nouveau mot de passe (la 2FA sera désactivée).' : 'Créez votre mot de passe administrateur.' ?></p>
   <ul class="checks">
