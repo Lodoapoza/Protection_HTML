@@ -34,6 +34,26 @@
     window.addEventListener('pageshow', function (e) { if (e.persisted) tick(); });
   }
 
+  /* ---- chronomètre de verrouillage IP ---- */
+  var lockEl = $('#lock-timer'), lockClock = $('#lock-clock');
+  if (lockEl && lockClock) {
+    var leftSec = Number(lockEl.getAttribute('data-lock-left')) || 0;
+    var fmtLock = function (s) {
+      var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+      return (h > 0 ? pad(h) + ':' : '') + pad(m) + ':' + pad(sec);
+    };
+    var lockTick = setInterval(function () {
+      leftSec = Math.max(0, leftSec - 1);
+      lockClock.textContent = fmtLock(leftSec);
+      if (leftSec <= 0) {
+        clearInterval(lockTick);
+        lockEl.className = 'flash warn';
+        lockEl.textContent = 'Délai d’attente écoulé. Vous pouvez réessayer.';
+        $$('body.auth input[disabled], body.auth button[disabled]').forEach(function (el) { el.disabled = false; });
+      }
+    }, 1000);
+  }
+
   /* ---- thème clair / sombre ---- */
   var tt = $('#theme-toggle');
   function isDark() {

@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $pwd = (string) ($_POST['current_password'] ?? '');
     try {
         if (Auth::locked()) {
-            throw new InvalidArgumentException('Trop de tentatives. Réessayez dans 15 minutes.');
+            throw new InvalidArgumentException(Auth::lockMessage());
         }
         switch ($action) {
             case 'change_password':

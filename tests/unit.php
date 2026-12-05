@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Tests unitaires sans framework. Usage : PW_DATA_DIR=/tmp/pwunit php tests/unit.php */
 require __DIR__ . '/../src/bootstrap.php';
 
-use PW\{Bundler, Keys, Lic, Totp, Watermark, Legal};
+use PW\{Auth, Bundler, Keys, Lic, Totp, Watermark, Legal};
 
 $fails = 0;
 function t(bool $c, string $m): void { global $fails; echo ($c ? 'PASS ' : 'FAIL ') . $m . "\n"; if (!$c) { $fails++; } }
@@ -86,6 +86,39 @@ $z = new ZipArchive(); @unlink($zp); $z->open($zp, ZipArchive::CREATE); $z->addF
 try { Bundler::fromZipFile($zp); t(false, 'Bundler : zip sans HTML rejeté'); } catch (InvalidArgumentException) { t(true, 'Bundler : zip sans HTML rejeté proprement'); }
 $one = Bundler::fromHtmlString("<p>é</p>\xE9");
 t(mb_check_encoding($one['html'], 'UTF-8'), 'Bundler : HTML Windows-1252 converti en UTF-8');
+
+// --- Limitation progressive par IP : 5 échecs -> 15 min, +3 -> 1 h, +1 -> 5 h
+$ipA = '203.0.113.10';
+$ipB = '203.0.113.20';
+$t0 = 1_800_000_000;
+Auth::clearLock($ipA);
+Auth::clearLock($ipB);
+for ($i = 0; $i < 4; $i++) {
+    Auth::recordFail($t0 + $i, $ipA, false);
+}
+t(!Auth::locked($t0 + 4, $ipA), 'Auth IP : 4 échecs ne verrouillent pas encore');
+Auth::recordFail($t0 + 5, $ipA, false);
+t(Auth::lockRemaining($t0 + 5, $ipA) === 900, 'Auth IP : 5e échec -> blocage 15 min (900 s)');
+t(!Auth::locked($t0 + 5, $ipB), 'Auth IP : une autre IP reste libre');
+
+$t1 = $t0 + 5 + 900; // fin des 15 min
+t(!Auth::locked($t1, $ipA), 'Auth IP : débloqué après 15 min');
+Auth::recordFail($t1 + 1, $ipA, false);
+Auth::recordFail($t1 + 2, $ipA, false);
+t(!Auth::locked($t1 + 2, $ipA), 'Auth IP : 2 nouveaux échecs après palier 1 ne verrouillent pas encore');
+Auth::recordFail($t1 + 3, $ipA, false);
+t(Auth::lockRemaining($t1 + 3, $ipA) === 3600, 'Auth IP : 3e échec suivant -> blocage 1 h (3600 s)');
+
+$t2 = $t1 + 3 + 3600; // fin de l'heure
+Auth::recordFail($t2 + 1, $ipA, false);
+t(Auth::lockRemaining($t2 + 1, $ipA) === 18000, 'Auth IP : 1 échec suivant -> blocage 5 h (18000 s)');
+
+$t3 = $t2 + 1 + 18000; // fin des 5 h
+Auth::recordFail($t3 + 1, $ipA, false);
+t(Auth::lockRemaining($t3 + 1, $ipA) === 18000, 'Auth IP : récidive suivante -> maintenu à 5 h (18000 s)');
+
+Auth::clearLock($ipA);
+t(Auth::lockRemaining($t3 + 1, $ipA) === 0, 'Auth IP : succès réinitialise le compteur');
 
 echo $fails === 0 ? "\nTOUS LES TESTS UNITAIRES PASSENT\n" : "\n$fails ÉCHEC(S)\n";
 exit($fails ? 1 : 0);

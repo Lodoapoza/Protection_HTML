@@ -113,6 +113,10 @@ SQL);
         }
         if ($v < 2) {
             $pdo->exec("ALTER TABLE licenses ADD COLUMN revoked_at INTEGER NOT NULL DEFAULT 0; ALTER TABLE licenses ADD COLUMN reinstated_at INTEGER NOT NULL DEFAULT 0; ALTER TABLE licenses ADD COLUMN revoke_msg TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 2;");
+            $v = 2;
+        }
+        if ($v < 3) {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS login_locks (ip TEXT PRIMARY KEY, fails INTEGER NOT NULL DEFAULT 0, stage INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0); PRAGMA user_version = 3;");
         }
     }
 }

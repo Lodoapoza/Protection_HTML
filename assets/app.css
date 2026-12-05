@@ -552,6 +552,8 @@ body.auth label,body.auth form{text-align:left}
 body.auth form{display:flex;flex-direction:column;gap:1rem;margin-top:1.15rem}
 body.auth h1{margin-bottom:.35rem;font-size:1.38rem}
 body.auth .btn{width:100%}
+input:disabled{opacity:.55;cursor:not-allowed}
+#lock-clock{font-family:var(--mono);font-weight:800}
 .foot{display:none}
 
 @media(prefers-reduced-motion:reduce){

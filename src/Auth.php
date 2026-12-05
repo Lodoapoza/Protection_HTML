@@ -21,6 +21,9 @@ final class Auth
     }
     private const MAX_FAILS = 5;
     private const LOCK = 900;
+    private const LOCK_1H = 3600;
+    private const LOCK_5H = 18000;
+    private const STALE_TTL = 86400;
     private const PENDING_TTL = 300;
     public const MIN_PASSWORD = 12;
 
@@ -79,17 +82,86 @@ final class Auth
         return (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
     }
 
-    public static function locked(): bool
+    /** Secondes restantes de verrouillage pour l'IP (0 si libre). */
+    public static function lockRemaining(?int $now = null, ?string $ip = null): int
     {
-        Db::run('DELETE FROM login_attempts WHERE ts < ?', [time() - self::LOCK]);
-        $n = (int) (Db::one('SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ? AND ts >= ?', [self::ip(), time() - self::LOCK])['n'] ?? 0);
-        return $n >= self::MAX_FAILS;
+        $now ??= time();
+        $ip ??= self::ip();
+        Db::run('DELETE FROM login_locks WHERE locked_until <= ? AND updated_at < ?', [$now, $now - self::STALE_TTL]);
+        $row = Db::one('SELECT locked_until FROM login_locks WHERE ip = ?', [$ip]);
+        if ($row === null) {
+            return 0;
+        }
+        return max(0, (int) $row['locked_until'] - $now);
+    }
+
+    public static function locked(?int $now = null, ?string $ip = null): bool
+    {
+        return self::lockRemaining($now, $ip) > 0;
+    }
+
+    /** Formate un message lisible avec le temps restant exact. */
+    public static function lockMessage(?int $seconds = null): string
+    {
+        $left = $seconds ?? self::lockRemaining();
+        $h = intdiv($left, 3600);
+        $m = intdiv($left % 3600, 60);
+        $s = $left % 60;
+        $clock = $h > 0
+            ? sprintf('%02d:%02d:%02d', $h, $m, $s)
+            : sprintf('%02d:%02d', $m, $s);
+        return "Trop de tentatives. Accès bloqué pour votre IP — patientez {$clock}.";
+    }
+
+    /** Enregistre un échec et applique le palier progressif : 5 -> 15 min, +3 -> 1 h, +1 -> 5 h. */
+    public static function recordFail(?int $now = null, ?string $ip = null, bool $delay = true): void
+    {
+        $now ??= time();
+        $ip ??= self::ip();
+        if (self::lockRemaining($now, $ip) > 0) {
+            return;
+        }
+
+        $row = Db::one('SELECT fails, stage FROM login_locks WHERE ip = ?', [$ip]);
+        $fails = $row ? (int) $row['fails'] + 1 : 1;
+        $stage = $row ? (int) $row['stage'] : 0;
+
+        $threshold = match (true) {
+            $stage === 0 => self::MAX_FAILS, // 5 tentatives -> 15 min
+            $stage === 1 => 3,               // +3 tentatives -> 1 h
+            default => 1,                    // +1 tentative -> 5 h
+        };
+
+        $lockedUntil = 0;
+        if ($fails >= $threshold) {
+            $duration = match (true) {
+                $stage === 0 => self::LOCK,     // 15 min
+                $stage === 1 => self::LOCK_1H,  // 1 h
+                default => self::LOCK_5H,       // 5 h
+            };
+            $lockedUntil = $now + $duration;
+            $fails = 0;
+            $stage = min(3, $stage + 1);
+        }
+
+        Db::run(
+            'INSERT INTO login_locks(ip, fails, stage, locked_until, updated_at) VALUES(?,?,?,?,?)
+             ON CONFLICT(ip) DO UPDATE SET fails=excluded.fails, stage=excluded.stage, locked_until=excluded.locked_until, updated_at=excluded.updated_at',
+            [$ip, $fails, $stage, $lockedUntil, $now]
+        );
+        if ($delay) {
+            usleep(400000);
+        }
+    }
+
+    public static function clearLock(?string $ip = null): void
+    {
+        Db::run('DELETE FROM login_locks WHERE ip = ?', [$ip ?? self::ip()]);
     }
 
     private static function fail(): void
     {
-        Db::run('INSERT INTO login_attempts(ip, ts) VALUES(?, ?)', [self::ip(), time()]);
-        usleep(400000);
+        self::recordFail();
     }
 
     /** Vérifie le mot de passe courant sans ouvrir de session (pour les actions sensibles). */
@@ -115,7 +187,7 @@ final class Auth
         if (!self::verifyPassword($password)) {
             return false;
         }
-        Db::run('DELETE FROM login_attempts WHERE ip = ?', [self::ip()]);
+        self::clearLock();
         $hash = Settings::get('admin_hash');
         if (password_needs_rehash($hash, PASSWORD_DEFAULT)) {
             Settings::set('admin_hash', password_hash($password, PASSWORD_DEFAULT));
@@ -143,7 +215,7 @@ final class Auth
             return false;
         }
         if (self::checkSecondFactor($code)) {
-            Db::run('DELETE FROM login_attempts WHERE ip = ?', [self::ip()]);
+            self::clearLock();
             self::open();
             return true;
         }
