@@ -118,23 +118,37 @@
     revoked(v);
   }
   var revokedNow = null;
-  /* Contrôle en ligne : jamais bloquant. Hors-ligne ou injoignable : rien ne se passe. */
-  function remoteCheck(onRevoked) {
-    if (!C.tm || typeof fetch !== 'function') return;
+  /* Contrôle en ligne : jamais bloquant (max 550 ms d'attente avant affichage), avec repli HTTP->HTTPS. */
+  function postCheck(url) {
+    var s = window.screen || {};
+    var raw = [navigator.userAgent, navigator.language, s.width + 'x' + s.height, s.colorDepth, navigator.hardwareConcurrency, navigator.platform, new Date().getTimezoneOffset()].join('|');
+    var fp = hex(nacl.hash(enc(raw))).slice(0, 16);
+    var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    return fetch(url, {
+      method: 'POST',
+      cache: 'no-store',
+      body: JSON.stringify({ l: C.lic, t: C.tt, e: 'open', f: fp, z: tz, c: rolled ? 1 : 0 })
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+  function remoteCheck(onRevoked, onSettled) {
+    var done = function () { if (onSettled) { var f = onSettled; onSettled = null; f(); } };
+    if (!C.tm || typeof fetch !== 'function') { done(); return; }
     try {
-      var s = window.screen || {};
-      var raw = [navigator.userAgent, navigator.language, s.width + 'x' + s.height, s.colorDepth, navigator.hardwareConcurrency, navigator.platform, new Date().getTimezoneOffset()].join('|');
-      var fp = hex(nacl.hash(enc(raw))).slice(0, 16);
-      var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
-      fetch(C.tm, { method: 'POST', cache: 'no-store', body: JSON.stringify({ l: C.lic, t: C.tt, e: 'open', f: fp, z: tz, c: rolled ? 1 : 0 }) })
-        .then(function (r) { return r.json(); })
-        .then(function (j) {
-          var v = verdict(j), cur = storedRevoke();
-          if (v && v.r === 1) { store('pw.rev.' + C.lic, JSON.stringify(v)); revokedNow = v; onRevoked(v); }
-          else if (v && v.r === 0 && cur && v.t > cur.t) { store('pw.rev.' + C.lic, ''); if (onRevoked.reinstated) onRevoked.reinstated(); }
-        })
-        .catch(function () {});
-    } catch (e) {}
+      postCheck(C.tm).catch(function () {
+        if (/^http:\/\//i.test(C.tm)) {
+          return postCheck(C.tm.replace(/^http:\/\//i, 'https://'));
+        }
+        throw new Error('net');
+      }).then(function (j) {
+        var v = verdict(j), cur = storedRevoke();
+        if (v && v.r === 1) { store('pw.rev.' + C.lic, JSON.stringify(v)); revokedNow = v; onRevoked(v); }
+        else if (v && v.r === 0 && cur && v.t > cur.t) { store('pw.rev.' + C.lic, ''); if (onRevoked.reinstated) onRevoked.reinstated(); }
+        done();
+      }).catch(function () { done(); });
+    } catch (e) { done(); }
   }
 
   function blocked(exp) {
@@ -170,31 +184,31 @@
     show('Licence expirée', C.blk || 'Votre licence a expiré.\nVeuillez contacter Glocal INNOV pour obtenir une clé de renouvellement.', box);
   }
 
+  var unlocked = false;
   function unlock() {
-    setTimeout(function () {
-      if (revokedNow) return; // verdict déjà reçu : l'écran « révoquée » est affiché
-      try {
-        var mask = nacl.hash(new Uint8Array(Array.prototype.concat.call([].slice.call(P), [].slice.call(S)))).subarray(0, 32);
-        var wk = b64d(T.k), key = new Uint8Array(32);
-        for (var i = 0; i < 32; i++) key[i] = wk[i] ^ mask[i];
-        var box = b64d($('pw-data').textContent.trim());
-        var plain = nacl.secretbox.open(box.subarray(24), box.subarray(0, 24), key);
-        if (!plain) return show('Fichier invalide', 'Échec de l’intégrité : le fichier a été altéré.');
-        if (typeof DecompressionStream === 'undefined') return show('Navigateur trop ancien', 'Utilisez une version récente de Chrome, Edge, Firefox ou Safari.');
-        var stream = new Blob([plain]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-        new Response(stream).text().then(function (html) {
-          if (revokedNow) return;
-          if (!html || !html.trim()) return show('Fichier invalide', 'Le contenu déchiffré est vide.');
-          document.open(); document.write(html); document.close();
-        }, function () { show('Fichier invalide', 'Décompression impossible.'); });
-      } catch (e) {
-        show('Erreur', 'Impossible d’ouvrir ce fichier (' + (e && e.message ? e.message : 'erreur') + ').');
-      }
-    }, 30);
+    if (unlocked || revokedNow) return;
+    unlocked = true;
+    try {
+      var mask = nacl.hash(new Uint8Array(Array.prototype.concat.call([].slice.call(P), [].slice.call(S)))).subarray(0, 32);
+      var wk = b64d(T.k), key = new Uint8Array(32);
+      for (var i = 0; i < 32; i++) key[i] = wk[i] ^ mask[i];
+      var box = b64d($('pw-data').textContent.trim());
+      var plain = nacl.secretbox.open(box.subarray(24), box.subarray(0, 24), key);
+      if (!plain) return show('Fichier invalide', 'Échec de l’intégrité : le fichier a été altéré.');
+      if (typeof DecompressionStream === 'undefined') return show('Navigateur trop ancien', 'Utilisez une version récente de Chrome, Edge, Firefox ou Safari.');
+      var stream = new Blob([plain]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      new Response(stream).text().then(function (html) {
+        if (revokedNow) return;
+        if (!html || !html.trim()) return show('Fichier invalide', 'Le contenu déchiffré est vide.');
+        document.open(); document.write(html); document.close();
+      }, function () { show('Fichier invalide', 'Décompression impossible.'); });
+    } catch (e) {
+      show('Erreur', 'Impossible d’ouvrir ce fichier (' + (e && e.message ? e.message : 'erreur') + ').');
+    }
   }
 
   var exp = effectiveExp();
-  var late = function (v) { hardRevoke(v); };
+  var late = function (v) { if (unlocked) hardRevoke(v); else revoked(v); };
   if (storedRevoke()) {
     revoked();
     ping('blocked');
@@ -202,8 +216,11 @@
     var chk = setInterval(function () { if (!storedRevoke()) { clearInterval(chk); location.reload(); } }, 1500);
   } else if (now > exp) {
     blocked(exp);
+  } else if (!C.tm) {
+    unlock();
   } else {
-    unlock();               // ouverture immédiate, sans attendre le réseau
-    remoteCheck(late);      // vérification silencieuse en parallèle
+    // Attend au plus 550 ms la réponse du serveur avant d'afficher (évite que document.open() annule fetch, sans jamais bloquer hors-ligne).
+    var tOut = setTimeout(unlock, 550);
+    remoteCheck(late, function () { clearTimeout(tOut); unlock(); });
   }
 })();

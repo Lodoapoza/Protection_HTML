@@ -115,6 +115,7 @@ foreach ($summary as $s) {
     <h2>Contrôle d’exposition</h2>
     <span class="pill">Audit HTTP</span>
   </div>
+  <p class="card-desc">Endpoint de télémétrie &amp; révocation embarqué dans les fichiers : <code><?= h(app_base_url() . 'telemetry.php') ?></code></p>
   <p class="card-desc">Vérifie qu’aucun fichier sensible (SQLite, clés Ed25519) n’est accessible publiquement par HTTP.</p>
   <div class="actions"><button class="btn" type="button" id="btn-exposure" data-paths="data/app.sqlite,data/keys.php,src/Keys.php">Lancer le contrôle</button></div>
   <ul class="plain" id="exposure-out"></ul>

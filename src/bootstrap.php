@@ -102,7 +102,10 @@ function input_to_ts(string $v): ?int
 function is_https(): bool
 {
     return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')
+        || (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https')
+        || (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_SSL'] ?? '')) === 'on')
+        || (strtolower((string) ($_SERVER['REQUEST_SCHEME'] ?? '')) === 'https')
+        || str_contains((string) ($_SERVER['HTTP_CF_VISITOR'] ?? ''), '"https"')
         || (($_SERVER['SERVER_PORT'] ?? '') === '443');
 }
 
