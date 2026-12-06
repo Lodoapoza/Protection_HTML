@@ -24,6 +24,9 @@ if (!Auth::installed() || !Auth::check()) {
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     fail(405, 'Méthode non autorisée.');
 }
+if ($_POST === [] && $_FILES === [] && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    fail(413, 'Fichier trop volumineux pour la limite serveur (post_max_size = ' . ini_get('post_max_size') . ').');
+}
 if (!Auth::verifyCsrf($_POST['csrf'] ?? null)) {
     fail(403, 'Jeton de sécurité invalide : rechargez la page.');
 }

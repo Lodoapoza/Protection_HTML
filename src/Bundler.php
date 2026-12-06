@@ -30,6 +30,7 @@ final class Bundler
     /** @var array<string,string> chemin en minuscules => chemin réel */
     private array $lower = [];
     private ?\ZipArchive $zip = null;
+    private bool $hasArchive = false;
     /** @var list<string> */
     private array $warnings = [];
     /** @var array<string,string> cache data URI */
@@ -38,15 +39,20 @@ final class Bundler
     private int $inlinedCount = 0;
     /** @var list<string> scripts classiques différés (déplacés en fin de body) */
     private array $deferred = [];
+    private bool $hasLocalRefs = false;
 
     /** @return array{html:string,warnings:list<string>,files:int,inlined:int} */
     public static function fromHtmlString(string $html): array
     {
         $b = new self();
+        $b->hasArchive = false;
         $html = self::utf8($html);
+        if (trim($html) === '') {
+            throw new \InvalidArgumentException('Le fichier HTML soumis est vide.');
+        }
         $out = $b->processHtml($html, '');
-        if (preg_match('~<(?:link[^>]+href|script[^>]+src|img[^>]+src)\s*=\s*["\'](?!https?:|//|data:|#)[^"\']+~i', $html)) {
-            $b->warnings[] = 'Fichier HTML seul : les ressources locales référencées (CSS/JS/images) ne peuvent pas être incluses. Utilisez un ZIP pour un projet complet.';
+        if ($b->hasLocalRefs) {
+            $b->warnings[] = 'Fichier HTML seul : certaines ressources locales référencées (CSS/JS/images) n’ont pas pu être intégrées. Utilisez un ZIP si elles sont dans des fichiers séparés.';
         }
         return ['html' => $out, 'warnings' => array_values(array_unique($b->warnings)), 'files' => 1, 'inlined' => $b->inlinedCount];
     }
@@ -55,6 +61,7 @@ final class Bundler
     public static function fromZipFile(string $path): array
     {
         $b = new self();
+        $b->hasArchive = true;
         $zip = new \ZipArchive();
         if ($zip->open($path, \ZipArchive::RDONLY) !== true) {
             throw new \InvalidArgumentException('Archive ZIP illisible ou corrompue.');
@@ -107,6 +114,10 @@ final class Bundler
             $b->warnings[] = ($htmlCount - 1) . ' autre(s) page(s) HTML présentes dans l’archive : seule « ' . $index . ' » est incluse (les liens entre pages ne fonctionneront pas).';
         }
         $html = self::utf8((string) $b->read($index));
+        if (trim($html) === '') {
+            $zip->close();
+            throw new \InvalidArgumentException('La page HTML principale de l’archive est vide.');
+        }
         $out = $b->processHtml($html, self::dir($index));
         $files = count($b->files);
         $zip->close();
@@ -117,32 +128,43 @@ final class Bundler
 
     private function processHtml(string $html, string $baseDir): string
     {
+        @ini_set('pcre.backtrack_limit', '10000000');
         $this->deferred = [];
-        // Les scripts inline et commentaires sont isolés : ils ne doivent jamais être réécrits.
-        $masked = [];
-        $html = (string) preg_replace_callback('~<!--.*?-->|<script\b(?![^>]*\bsrc\s*=)[^>]*>.*?</script\s*>~is', static function (array $m) use (&$masked): string {
-            $k = "\x00PB" . count($masked) . "\x00";
-            $masked[$k] = $m[0];
-            return $k;
-        }, $html);
-        $html = (string) preg_replace('~<base\b[^>]*>~i', '', $html);
+        $this->hasLocalRefs = false;
 
-        // Blocs <style> et attributs style="" (avant l'injection des scripts).
-        $html = (string) preg_replace_callback('~(<style\b[^>]*>)(.*?)(</style>)~is',
-            fn(array $m): string => $m[1] . $this->processCss($m[2], $baseDir, 0) . $m[3], $html);
-        $html = (string) preg_replace_callback('~(\sstyle\s*=\s*)(["\'])(.*?)\2~is',
-            fn(array $m): string => $m[1] . $m[2] . $this->processCss($m[3], $baseDir, 0) . $m[2], $html);
+        // Masquage O(N) des commentaires et <script> inline (aucun risque de backtrack PCRE sur de gros scripts).
+        $masked = [];
+        $html = self::maskInlineScriptsAndComments($html, $masked);
+        $html = self::safeReplace('~<base\b[^>]*>~i', static fn(): string => '', $html);
+
+        // Blocs <style> (parcours O(N)) et attributs style="...".
+        $html = $this->processStyleBlocks($html, $baseDir);
+        $html = self::safeReplace(
+            '~(\sstyle\s*=\s*)(["\'])(.*?)\2~is',
+            fn(array $m): string => $m[1] . $m[2] . $this->processCss($m[3], $baseDir, 0) . $m[2],
+            $html
+        );
 
         // Médias : img, source, video, audio, track, embed, input, image(svg).
-        $html = (string) preg_replace_callback('~<(img|source|video|audio|track|embed|input|image)\b[^>]*>~i',
-            fn(array $m): string => $this->inlineMediaTag($m[0], $baseDir), $html);
+        $html = self::safeReplace(
+            '~<(img|source|video|audio|track|embed|input|image)\b[^>]*>~i',
+            fn(array $m): string => $this->inlineMediaTag($m[0], $baseDir),
+            $html
+        );
 
         // <link>
-        $html = (string) preg_replace_callback('~<link\b[^>]*>~i', fn(array $m): string => $this->processLink($m[0], $baseDir), $html);
+        $html = self::safeReplace(
+            '~<link\b[^>]*>~i',
+            fn(array $m): string => $this->processLink($m[0], $baseDir),
+            $html
+        );
 
-        // <script src>
-        $html = (string) preg_replace_callback('~<script\b([^>]*?)\bsrc\s*=\s*(["\'])(.*?)\2([^>]*)>\s*</script>~is',
-            fn(array $m): string => $this->processScript($m[1] . ' ' . $m[4], $m[3], $baseDir, $m[0]), $html);
+        // <script src> (avec ou sans guillemets, en excluant data-src)
+        $html = self::safeReplace(
+            '~<script\b([^>]*?)(?<![a-z0-9_-])src\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))([^>]*)>\s*</script\s*>~is',
+            fn(array $m): string => $this->processScript($m[1] . ' ' . $m[5], $m[2] !== '' ? $m[2] : ($m[3] !== '' ? $m[3] : $m[4]), $baseDir, $m[0]),
+            $html
+        );
 
         if ($this->deferred !== []) {
             $tail = implode("\n", $this->deferred);
@@ -151,13 +173,180 @@ final class Bundler
         }
         if (!preg_match('~<meta[^>]+charset~i', $html)) {
             $html = preg_match('~<head\b[^>]*>~i', $html)
-                ? (string) preg_replace_callback('~<head\b[^>]*>~i', static fn(array $m): string => $m[0] . '<meta charset="utf-8">', $html, 1)
+                ? self::safeReplace('~<head\b[^>]*>~i', static fn(array $m): string => $m[0] . '<meta charset="utf-8">', $html, 1)
                 : '<meta charset="utf-8">' . $html;
         }
-        if (!preg_match('~<!doctype~i', strtr($html, $masked))) {
-            $html = "<!DOCTYPE html>\n" . $html;
+        $unmasked = strtr($html, $masked);
+        if (!preg_match('~<!doctype~i', $unmasked)) {
+            $unmasked = "<!DOCTYPE html>\n" . $unmasked;
         }
-        return strtr($html, $masked);
+        return $unmasked;
+    }
+
+    /** Masque en O(N) les <!-- ... --> et les <script> sans attribut src=. */
+    private static function maskInlineScriptsAndComments(string $html, array &$masked): string
+    {
+        $prefix = "\x01PB" . bin2hex(random_bytes(4)) . '_';
+        $len = strlen($html);
+        $pos = 0;
+        $out = '';
+
+        while ($pos < $len) {
+            $lt = strpos($html, '<', $pos);
+            if ($lt === false) {
+                $out .= substr($html, $pos);
+                break;
+            }
+            $out .= substr($html, $pos, $lt - $pos);
+
+            // Commentaire HTML <!-- ... -->
+            if (substr_compare($html, '<!--', $lt, 4) === 0) {
+                $end = strpos($html, '-->', $lt + 4);
+                if ($end === false) {
+                    $out .= substr($html, $lt);
+                    break;
+                }
+                $end += 3;
+                $k = $prefix . count($masked) . "\x01";
+                $masked[$k] = substr($html, $lt, $end - $lt);
+                $out .= $k;
+                $pos = $end;
+                continue;
+            }
+
+            // Balise <script ...>
+            if ($lt + 7 <= $len && strncasecmp(substr($html, $lt, 7), '<script', 7) === 0) {
+                $nextCh = $lt + 7 < $len ? $html[$lt + 7] : '';
+                if ($nextCh === '>' || $nextCh === '/' || ctype_space($nextCh)) {
+                    $gt = self::findTagEnd($html, $lt + 7);
+                    if ($gt === false) {
+                        $out .= substr($html, $lt);
+                        break;
+                    }
+                    $openTag = substr($html, $lt, $gt - $lt + 1);
+                    if (!preg_match('/(?<![a-z0-9_-])src\s*=/i', $openTag)) {
+                        $close = self::findClosingTag($html, 'script', $gt + 1);
+                        if ($close !== false) {
+                            $k = $prefix . count($masked) . "\x01";
+                            $masked[$k] = substr($html, $lt, $close - $lt);
+                            $out .= $k;
+                            $pos = $close;
+                            continue;
+                        }
+                    }
+                    $out .= $openTag;
+                    $pos = $gt + 1;
+                    continue;
+                }
+            }
+
+            $out .= '<';
+            $pos = $lt + 1;
+        }
+        return $out;
+    }
+
+    /** Traite tous les blocs <style>...</style> en O(N) sans backtracking PCRE. */
+    private function processStyleBlocks(string $html, string $baseDir): string
+    {
+        $len = strlen($html);
+        $pos = 0;
+        $out = '';
+
+        while ($pos < $len) {
+            $lt = stripos($html, '<style', $pos);
+            if ($lt === false) {
+                $out .= substr($html, $pos);
+                break;
+            }
+            $out .= substr($html, $pos, $lt - $pos);
+            $nextCh = $lt + 6 < $len ? $html[$lt + 6] : '';
+            if ($nextCh !== '>' && $nextCh !== '/' && !ctype_space($nextCh)) {
+                $out .= '<style';
+                $pos = $lt + 6;
+                continue;
+            }
+            $gt = self::findTagEnd($html, $lt + 6);
+            if ($gt === false) {
+                $out .= substr($html, $lt);
+                break;
+            }
+            $closeStart = self::findClosingTagStart($html, 'style', $gt + 1);
+            if ($closeStart === false) {
+                $out .= substr($html, $lt, $gt - $lt + 1);
+                $pos = $gt + 1;
+                continue;
+            }
+            $closeEnd = strpos($html, '>', $closeStart);
+            if ($closeEnd === false) {
+                $out .= substr($html, $lt);
+                break;
+            }
+            $closeEnd++;
+            $openTag = substr($html, $lt, $gt - $lt + 1);
+            $cssBody = substr($html, $gt + 1, $closeStart - ($gt + 1));
+            $closeTag = substr($html, $closeStart, $closeEnd - $closeStart);
+            $out .= $openTag . $this->processCss($cssBody, $baseDir, 0) . $closeTag;
+            $pos = $closeEnd;
+        }
+        return $out;
+    }
+
+    private static function findTagEnd(string $html, int $from): int|false
+    {
+        $len = strlen($html);
+        $quote = '';
+        for ($i = $from; $i < $len; $i++) {
+            $c = $html[$i];
+            if ($quote !== '') {
+                if ($c === $quote) {
+                    $quote = '';
+                }
+                continue;
+            }
+            if ($c === '"' || $c === "'") {
+                $quote = $c;
+            } elseif ($c === '>') {
+                return $i;
+            }
+        }
+        return false;
+    }
+
+    private static function findClosingTagStart(string $html, string $tag, int $from): int|false
+    {
+        $needle = '</' . $tag;
+        $nlen = strlen($needle);
+        $len = strlen($html);
+        $pos = $from;
+        while ($pos < $len) {
+            $idx = stripos($html, $needle, $pos);
+            if ($idx === false) {
+                return false;
+            }
+            $after = $idx + $nlen;
+            if ($after < $len && ($html[$after] === '>' || ctype_space($html[$after]))) {
+                return $idx;
+            }
+            $pos = $after;
+        }
+        return false;
+    }
+
+    private static function findClosingTag(string $html, string $tag, int $from): int|false
+    {
+        $start = self::findClosingTagStart($html, $tag, $from);
+        if ($start === false) {
+            return false;
+        }
+        $gt = strpos($html, '>', $start);
+        return $gt === false ? false : $gt + 1;
+    }
+
+    private static function safeReplace(string $pattern, callable $cb, string $subject, int $limit = -1): string
+    {
+        $res = @preg_replace_callback($pattern, $cb, $subject, $limit);
+        return is_string($res) ? $res : $subject;
     }
 
     private function processLink(string $tag, string $baseDir): string
@@ -173,7 +362,7 @@ final class Bundler
         }
         if (str_contains($rel, 'stylesheet')) {
             if ($path === null) {
-                $this->warnUnresolved($href);
+                $this->noteMissingRef($href, true);
                 return $tag;
             }
             $css = $this->processCss(self::utf8((string) $this->read($path)), self::dir($path), 0);
@@ -192,7 +381,7 @@ final class Bundler
     {
         $path = $this->resolve($src, $baseDir);
         if ($path === null) {
-            $this->warnUnresolved($src);
+            $this->noteMissingRef($src, true);
             return $orig;
         }
         $code = self::utf8((string) $this->read($path));
@@ -202,7 +391,7 @@ final class Bundler
         if ($isModule && preg_match('/^\s*(?:import|export)\s.+\sfrom\s+[\'"]\.{0,2}\//m', $code)) {
             $this->warnings[] = 'Le module ES « ' . $src . ' » importe d’autres fichiers locaux : les imports relatifs ne sont pas regroupés (utilisez un bundler type Vite/esbuild avant le ZIP).';
         }
-        $attrs = (string) preg_replace('/\b(defer|async|integrity|crossorigin|nonce)\b(\s*=\s*(["\']).*?\3|\s*=\s*[^\s>]+)?/i', '', $attrs);
+        $attrs = self::safeReplace('/\b(defer|async|integrity|crossorigin|nonce)\b(\s*=\s*(["\']).*?\3|\s*=\s*[^\s>]+)?/i', static fn(): string => '', $attrs);
         $attrs = trim((string) preg_replace('/\s+/', ' ', $attrs));
         $this->inlinedCount++;
         $tag = '<script' . ($attrs !== '' ? ' ' . $attrs : '') . ">\n" . $code . "\n</script>";
@@ -217,14 +406,12 @@ final class Bundler
     {
         foreach (['src', 'data-src', 'poster', 'href', 'xlink:href'] as $a) {
             $v = $this->attr($tag, $a);
-            if ($v === null) {
+            if ($v === null || $v === '') {
                 continue;
             }
             $p = $this->resolve($v, $baseDir);
             if ($p === null) {
-                if (!preg_match('~^(?:[a-z][a-z0-9+.-]*:|//|#)~i', $v) && $v !== '') {
-                    $this->warnUnresolved($v);
-                }
+                $this->noteMissingRef($v, $a === 'src');
                 continue;
             }
             $uri = $this->dataUri($p);
@@ -254,8 +441,8 @@ final class Bundler
 
     private function processCss(string $css, string $baseDir, int $depth): string
     {
-        if ($depth < 5) {
-            $css = (string) preg_replace_callback(
+        if ($depth < 5 && $this->hasArchive) {
+            $css = self::safeReplace(
                 '~@import\s+(?:url\(\s*)?(["\']?)([^"\')\s;]+)\1\s*\)?\s*([^;]*);~i',
                 function (array $m) use ($baseDir, $depth): string {
                     $p = $this->resolve($m[2], $baseDir);
@@ -270,25 +457,100 @@ final class Bundler
                 $css
             );
         }
-        return (string) preg_replace_callback('~url\(\s*(["\']?)(.*?)\1\s*\)~is', function (array $m) use ($baseDir): string {
-            $ref = trim($m[2]);
+
+        // Sans archive ZIP, aucun chemin relatif CSS ne peut être inliné ; on évite de scanner inutilement de gros base64.
+        if (!$this->hasArchive) {
+            return $css;
+        }
+
+        // Parcours linéaire O(N) de url(...) pour éviter tout backtrack PCRE sur de grosses data: URI.
+        $len = strlen($css);
+        $pos = 0;
+        $out = '';
+        while ($pos < $len) {
+            $u = stripos($css, 'url(', $pos);
+            if ($u === false) {
+                $out .= substr($css, $pos);
+                break;
+            }
+            $out .= substr($css, $pos, $u - $pos);
+            $i = $u + 4;
+            while ($i < $len && ctype_space($css[$i])) {
+                $i++;
+            }
+            $quote = '';
+            if ($i < $len && ($css[$i] === '"' || $css[$i] === "'")) {
+                $quote = $css[$i];
+                $i++;
+                $refStart = $i;
+                while ($i < $len && $css[$i] !== $quote) {
+                    if ($css[$i] === '\\' && $i + 1 < $len) {
+                        $i += 2;
+                        continue;
+                    }
+                    $i++;
+                }
+                $refEnd = $i;
+                if ($i < $len) {
+                    $i++;
+                }
+                while ($i < $len && ctype_space($css[$i])) {
+                    $i++;
+                }
+                if ($i >= $len || $css[$i] !== ')') {
+                    $out .= substr($css, $u, 4);
+                    $pos = $u + 4;
+                    continue;
+                }
+                $closeParen = $i;
+            } else {
+                $refStart = $i;
+                $closeParen = strpos($css, ')', $i);
+                if ($closeParen === false) {
+                    $out .= substr($css, $u);
+                    break;
+                }
+                $refEnd = $closeParen;
+            }
+
+            $origExpr = substr($css, $u, $closeParen - $u + 1);
+            $ref = trim(substr($css, $refStart, $refEnd - $refStart));
+            $pos = $closeParen + 1;
+
             if ($ref === '' || str_starts_with($ref, 'data:') || $ref[0] === '#') {
-                return $m[0];
+                $out .= $origExpr;
+                continue;
             }
             $p = $this->resolve($ref, $baseDir);
             if ($p === null) {
-                if (!preg_match('~^(?:[a-z][a-z0-9+.-]*:|//)~i', $ref)) {
-                    $this->warnUnresolved($ref);
-                }
-                return $m[0];
+                $this->noteMissingRef($ref, false);
+                $out .= $origExpr;
+                continue;
             }
             $uri = $this->dataUri($p);
-            // Sans guillemets : valide en <style> comme dans un attribut style="…" (base64 = pas de ")" ni de quote).
-            return $uri !== null ? 'url(' . $uri . ')' : $m[0];
-        }, $css);
+            $out .= $uri !== null ? 'url(' . $uri . ')' : $origExpr;
+        }
+        return $out;
     }
 
     // ----------------------------------------------------------- Utilitaires
+
+    private function noteMissingRef(string $ref, bool $markLocalHtmlWarning): void
+    {
+        $t = trim($ref);
+        if ($t === '' || $t[0] === '#' || str_starts_with($t, '//') || preg_match('~^(?:[a-z][a-z0-9+.-]*:|about:|blob:|data:|javascript:|mailto:|tel:)~i', $t)) {
+            return;
+        }
+        // Ignore les gabarits JS / Mustache non évalués (<img src="${url}"> / {{img}})
+        if (str_contains($t, '${') || str_contains($t, '{{')) {
+            return;
+        }
+        if ($this->hasArchive) {
+            $this->warnUnresolved($t);
+        } elseif ($markLocalHtmlWarning) {
+            $this->hasLocalRefs = true;
+        }
+    }
 
     private function dataUri(string $path): ?string
     {
@@ -327,6 +589,9 @@ final class Bundler
 
     private function resolve(string $ref, string $baseDir): ?string
     {
+        if (!$this->hasArchive) {
+            return null;
+        }
         $ref = trim(html_entity_decode($ref, ENT_QUOTES | ENT_HTML5));
         if ($ref === '' || $ref[0] === '#' || str_starts_with($ref, '//') || preg_match('~^[a-z][a-z0-9+.-]*:~i', $ref)) {
             return null;
@@ -372,7 +637,7 @@ final class Bundler
     private function attr(string $tag, string $name): ?string
     {
         $q = preg_quote($name, '~');
-        if (preg_match('~[\s/]' . $q . '\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))~i', $tag, $m)) {
+        if (preg_match('~(?:^|[\s/])' . $q . '\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))~i', $tag, $m)) {
             return (string) ($m[1] !== '' ? $m[1] : ($m[2] ?? '') . ($m[3] ?? ''));
         }
         return null;
@@ -382,8 +647,8 @@ final class Bundler
     {
         $q = preg_quote($name, '~');
         $esc = htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
-        return (string) preg_replace_callback(
-            '~([\s/]' . $q . '\s*=\s*)(?:"[^"]*"|\'[^\']*\'|[^\s>]+)~i',
+        return self::safeReplace(
+            '~((?:^|[\s/])' . $q . '\s*=\s*)(?:"[^"]*"|\'[^\']*\'|[^\s>]+)~i',
             static fn(array $m): string => $m[1] . '"' . $esc . '"',
             $tag,
             1
@@ -401,6 +666,10 @@ final class Bundler
     {
         if (str_starts_with($s, "\xEF\xBB\xBF")) {
             $s = substr($s, 3);
+        } elseif (str_starts_with($s, "\xFF\xFE")) {
+            $s = mb_convert_encoding(substr($s, 2), 'UTF-8', 'UTF-16LE');
+        } elseif (str_starts_with($s, "\xFE\xFF")) {
+            $s = mb_convert_encoding(substr($s, 2), 'UTF-8', 'UTF-16BE');
         }
         if (!mb_check_encoding($s, 'UTF-8')) {
             $s = mb_convert_encoding($s, 'UTF-8', 'Windows-1252');

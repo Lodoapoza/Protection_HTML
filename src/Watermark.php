@@ -18,6 +18,10 @@ final class Watermark
     public const ZW1 = "\u{200C}";
     public const KINDS = ['seed', 'backup', 'fallback', 'override', 'legacy'];
 
+    /** Balises dont le contenu interne (code, styles, SVG, modèles) ne reçoit jamais de tatouage texte. */
+    private const RAW_TAGS = ['script', 'style', 'textarea', 'pre', 'code', 'noscript', 'option', 'select', 'svg', 'template'];
+    private const RAWTEXT_TAGS = ['script', 'style', 'textarea'];
+
     /** Encode un ID en caractères invisibles : [longueur][octets…] en binaire. */
     public static function zw(string $id): string
     {
@@ -80,13 +84,10 @@ final class Watermark
         ];
     }
 
-    /** Blocs jamais modifiés : le code et les données ne doivent contenir aucune marque. */
-    private const RAW = '~<!--.*?-->|<(script|style|textarea|pre|code|noscript|option|select|svg|template)\b[^>]*>.*?</\1\s*>~is';
-
     /**
      * Tatoue le HTML clair (avant chiffrement) : ZW dans <title> et dans quelques
      * nœuds texte, bloc CSS fantôme, commentaires, script-leurre et protections anti-copie.
-     * Les blocs <script>/<style>/commentaires… sont isolés d'abord puis restaurés à l'identique.
+     * Les blocs <script>/<style>/<svg>/commentaires… sont isolés en O(N) (sans backtrack PCRE) puis restaurés à l'identique.
      */
     public static function injectPlain(string $html, string $licId, string $secret): string
     {
@@ -95,47 +96,44 @@ final class Watermark
         $css = self::cssMark($licId, $secret);
 
         $blocks = [];
-        $html = (string) preg_replace_callback(self::RAW, static function (array $m) use (&$blocks): string {
-            $k = "\x00PW" . count($blocks) . "\x00";
-            $blocks[$k] = $m[0];
-            return $k;
-        }, $html);
+        $html = self::maskRawBlocks($html, $blocks);
 
         // 1. <title>
-        $html = (string) preg_replace_callback(
+        $titled = @preg_replace_callback(
             '~(<title\b[^>]*>)(.*?)(</title>)~is',
             static fn(array $m): string => $m[1] . $m[2] . $zw . $m[3],
             $html,
             1
         );
-
-        // 2. quelques nœuds texte du <body> (jamais dans le code ni dans les attributs).
-        $parts = preg_split('/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
-        if (is_array($parts)) {
-            $eligible = [];
-            $inBody = stripos($html, '<body') === false;
-            foreach ($parts as $i => $p) {
-                if ($i % 2 === 1) {
-                    if (preg_match('~^<body\b~i', $p)) {
-                        $inBody = true;
-                    }
-                    continue;
-                }
-                if ($inBody && strlen(trim($p)) >= 30 && preg_match('/\S\s+\S/u', $p) && !preg_match('/[\x00{};="<>`$]/', $p)) {
-                    $eligible[] = $i;
-                }
-            }
-            $want = min(6, count($eligible));
-            for ($k = 0; $k < $want; $k++) {
-                $idx = $eligible[(int) floor($k * count($eligible) / max(1, $want))];
-                $txt = $parts[$idx];
-                $space = strpos($txt, ' ', (int) min(10, max(0, strlen($txt) - 12)));
-                if ($space !== false) {
-                    $parts[$idx] = substr($txt, 0, $space) . $zw . substr($txt, $space);
-                }
-            }
-            $html = implode('', $parts);
+        if (is_string($titled)) {
+            $html = $titled;
         }
+
+        // 2. quelques nœuds texte du <body> (parcours linéaire O(N), jamais dans le code ni dans les attributs).
+        $parts = self::splitHtmlTags($html);
+        $eligible = [];
+        $inBody = stripos($html, '<body') === false;
+        foreach ($parts as $i => $p) {
+            if ($i % 2 === 1) {
+                if (preg_match('~^<body\b~i', $p)) {
+                    $inBody = true;
+                }
+                continue;
+            }
+            if ($inBody && strlen(trim($p)) >= 30 && preg_match('/\S\s+\S/u', $p) && !preg_match('/[\x00\x01{};="<>`$]/', $p)) {
+                $eligible[] = $i;
+            }
+        }
+        $want = min(6, count($eligible));
+        for ($k = 0; $k < $want; $k++) {
+            $idx = $eligible[(int) floor($k * count($eligible) / max(1, $want))];
+            $txt = $parts[$idx];
+            $space = strpos($txt, ' ', (int) min(10, max(0, strlen($txt) - 12)));
+            if ($space !== false) {
+                $parts[$idx] = substr($txt, 0, $space) . $zw . substr($txt, $space);
+            }
+        }
+        $html = implode('', $parts);
 
         // 3. CSS fantôme + piège à miel CSS
         $style = '<style>/* FALLBACK_KEY_HEX: ' . $hp['fallback'] . ' */:root{--wm-id:"' . $css['id'] . '";--wm-tint:' . $css['tint'] . ';}</style>';
@@ -152,15 +150,209 @@ final class Watermark
         $js = '<script>/* ADMIN_OVERRIDE_TOKEN=' . $hp['override'] . ' */</script>';
         $html = self::insertBefore($html, '</body>', $js, true) ?? $html . $js;
 
-        // 5. protections anti-copie (clic droit, glisser, raccourcis développeur) placées en tête
+        // 5. protections anti-copie (clic droit, glisser, raccourcis développeur) placées en tête sans casser le DOCTYPE
         if (preg_match('~<head\b[^>]*>~i', $html, $hm, PREG_OFFSET_CAPTURE)) {
             $at = $hm[0][1] + strlen($hm[0][0]);
+            $html = substr($html, 0, $at) . self::GUARD . substr($html, $at);
+        } elseif (preg_match('~<!doctype[^>]*>~i', $html, $dm, PREG_OFFSET_CAPTURE)) {
+            $at = $dm[0][1] + strlen($dm[0][0]);
             $html = substr($html, 0, $at) . self::GUARD . substr($html, $at);
         } else {
             $html = self::GUARD . $html;
         }
 
         return strtr($html, $blocks);
+    }
+
+    /** Isolateur O(N) de commentaires HTML et blocs bruts (sans backtracking PCRE). */
+    private static function maskRawBlocks(string $html, array &$blocks): string
+    {
+        $prefix = "\x01PW" . bin2hex(random_bytes(4)) . '_';
+        $len = strlen($html);
+        $pos = 0;
+        $out = '';
+
+        while ($pos < $len) {
+            $lt = strpos($html, '<', $pos);
+            if ($lt === false) {
+                $out .= substr($html, $pos);
+                break;
+            }
+            $out .= substr($html, $pos, $lt - $pos);
+
+            if (substr_compare($html, '<!--', $lt, 4) === 0) {
+                $end = strpos($html, '-->', $lt + 4);
+                if ($end === false) {
+                    $out .= substr($html, $lt);
+                    break;
+                }
+                $end += 3;
+                $k = $prefix . count($blocks) . "\x01";
+                $blocks[$k] = substr($html, $lt, $end - $lt);
+                $out .= $k;
+                $pos = $end;
+                continue;
+            }
+
+            // Lit le nom de la balise ouvrante
+            $nameStart = $lt + 1;
+            $nameEnd = $nameStart;
+            while ($nameEnd < $len && (ctype_alnum($html[$nameEnd]) || $html[$nameEnd] === '-' || $html[$nameEnd] === '_')) {
+                $nameEnd++;
+            }
+            $tagName = strtolower(substr($html, $nameStart, $nameEnd - $nameStart));
+            if ($tagName !== '' && in_array($tagName, self::RAW_TAGS, true)
+                && ($nameEnd >= $len || $html[$nameEnd] === '>' || $html[$nameEnd] === '/' || ctype_space($html[$nameEnd]))) {
+                $gt = self::findTagEnd($html, $nameEnd);
+                if ($gt === false) {
+                    $out .= substr($html, $lt);
+                    break;
+                }
+                $openTag = substr($html, $lt, $gt - $lt + 1);
+                // Balise auto-fermante (ex: <svg .../>)
+                if (substr(rtrim(substr($openTag, 0, -1)), -1) === '/') {
+                    $k = $prefix . count($blocks) . "\x01";
+                    $blocks[$k] = $openTag;
+                    $out .= $k;
+                    $pos = $gt + 1;
+                    continue;
+                }
+                $closeEnd = in_array($tagName, self::RAWTEXT_TAGS, true)
+                    ? self::findRawClose($html, $tagName, $gt + 1)
+                    : self::findNestedClose($html, $tagName, $gt + 1);
+                if ($closeEnd !== false) {
+                    $k = $prefix . count($blocks) . "\x01";
+                    $blocks[$k] = substr($html, $lt, $closeEnd - $lt);
+                    $out .= $k;
+                    $pos = $closeEnd;
+                    continue;
+                }
+            }
+
+            $out .= '<';
+            $pos = $lt + 1;
+        }
+        return $out;
+    }
+
+    private static function findTagEnd(string $html, int $from): int|false
+    {
+        $len = strlen($html);
+        $quote = '';
+        for ($i = $from; $i < $len; $i++) {
+            $c = $html[$i];
+            if ($quote !== '') {
+                if ($c === $quote) {
+                    $quote = '';
+                }
+                continue;
+            }
+            if ($c === '"' || $c === "'") {
+                $quote = $c;
+            } elseif ($c === '>') {
+                return $i;
+            }
+        }
+        return false;
+    }
+
+    private static function findRawClose(string $html, string $tag, int $from): int|false
+    {
+        $needle = '</' . $tag;
+        $nlen = strlen($needle);
+        $len = strlen($html);
+        $pos = $from;
+        while ($pos < $len) {
+            $idx = stripos($html, $needle, $pos);
+            if ($idx === false) {
+                return false;
+            }
+            $after = $idx + $nlen;
+            if ($after < $len && ($html[$after] === '>' || ctype_space($html[$after]))) {
+                $gt = strpos($html, '>', $after);
+                return $gt === false ? false : $gt + 1;
+            }
+            $pos = $after;
+        }
+        return false;
+    }
+
+    private static function findNestedClose(string $html, string $tag, int $from): int|false
+    {
+        $tlen = strlen($tag);
+        $len = strlen($html);
+        $depth = 1;
+        $pos = $from;
+        while ($pos < $len) {
+            $lt = strpos($html, '<', $pos);
+            if ($lt === false) {
+                return false;
+            }
+            if (substr_compare($html, '<!--', $lt, 4) === 0) {
+                $end = strpos($html, '-->', $lt + 4);
+                if ($end === false) {
+                    return false;
+                }
+                $pos = $end + 3;
+                continue;
+            }
+            if ($lt + 2 + $tlen <= $len && $html[$lt + 1] === '/'
+                && strncasecmp(substr($html, $lt + 2, $tlen), $tag, $tlen) === 0
+                && ($lt + 2 + $tlen === $len || $html[$lt + 2 + $tlen] === '>' || ctype_space($html[$lt + 2 + $tlen]))) {
+                $gt = strpos($html, '>', $lt + 2 + $tlen);
+                if ($gt === false) {
+                    return false;
+                }
+                $depth--;
+                if ($depth === 0) {
+                    return $gt + 1;
+                }
+                $pos = $gt + 1;
+                continue;
+            }
+            if ($lt + 1 + $tlen <= $len
+                && strncasecmp(substr($html, $lt + 1, $tlen), $tag, $tlen) === 0
+                && ($lt + 1 + $tlen === $len || $html[$lt + 1 + $tlen] === '>' || $html[$lt + 1 + $tlen] === '/' || ctype_space($html[$lt + 1 + $tlen]))) {
+                $gt = self::findTagEnd($html, $lt + 1 + $tlen);
+                if ($gt === false) {
+                    return false;
+                }
+                if (substr(rtrim(substr($html, $lt, $gt - $lt)), -1) !== '/') {
+                    $depth++;
+                }
+                $pos = $gt + 1;
+                continue;
+            }
+            $pos = $lt + 1;
+        }
+        return false;
+    }
+
+    /** Découpe en O(N) un HTML masqué en alternant [texte, balise, texte, ...]. @return list<string> */
+    private static function splitHtmlTags(string $html): array
+    {
+        $parts = [];
+        $len = strlen($html);
+        $pos = 0;
+        while ($pos < $len) {
+            $lt = strpos($html, '<', $pos);
+            if ($lt === false) {
+                $parts[] = substr($html, $pos);
+                break;
+            }
+            $gt = self::findTagEnd($html, $lt + 1);
+            if ($gt === false) {
+                $parts[] = substr($html, $pos);
+                break;
+            }
+            $parts[] = substr($html, $pos, $lt - $pos);
+            $parts[] = substr($html, $lt, $gt - $lt + 1);
+            $pos = $gt + 1;
+        }
+        if ($parts === []) {
+            $parts[] = '';
+        }
+        return $parts;
     }
 
     /** Bloque clic droit, glisser-déposer et raccourcis d'inspection / enregistrement / code source. */

@@ -184,6 +184,7 @@
         var stream = new Blob([plain]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
         new Response(stream).text().then(function (html) {
           if (revokedNow) return;
+          if (!html || !html.trim()) return show('Fichier invalide', 'Le contenu déchiffré est vide.');
           document.open(); document.write(html); document.close();
         }, function () { show('Fichier invalide', 'Décompression impossible.'); });
       } catch (e) {

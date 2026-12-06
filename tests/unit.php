@@ -87,6 +87,25 @@ try { Bundler::fromZipFile($zp); t(false, 'Bundler : zip sans HTML rejeté'); } 
 $one = Bundler::fromHtmlString("<p>é</p>\xE9");
 t(mb_check_encoding($one['html'], 'UTF-8'), 'Bundler : HTML Windows-1252 converti en UTF-8');
 
+// --- Régression : gros HTML (> 1.5 Mo) avec gros <script>, gros <svg> et data: URI ne doit jamais être vidé
+$bigJs = str_repeat("var item = \"donnees application\";\n", 45000); // ~1.48 Mo
+$bigSvg = '<svg viewBox="0 0 100 100">' . str_repeat('<path d="M0 0 L10 10"/>', 12000) . '</svg>';
+$bigCss = 'body{background:url("data:image/png;base64,' . str_repeat('ABCD', 30000) . '")}';
+$bigHtml = "<!DOCTYPE html><html><head><title>BigApp</title><style>{$bigCss}</style></head><body><h1>Application</h1><p>Paragraphe suffisamment long pour le tatouage invisible sans casser.</p>{$bigSvg}<script>{$bigJs}</script></body></html>";
+$bigBundled = Bundler::fromHtmlString($bigHtml);
+t(strlen($bigBundled['html']) > strlen($bigHtml) - 100 && $bigBundled['warnings'] === [], 'Bundler : gros HTML (>1.5 Mo) préservé intégralement sans avertissement ZIP');
+$bigWatermarked = Watermark::injectPlain($bigBundled['html'], 'LIC-2026-BIG1-0001', 'secret');
+t(strlen($bigWatermarked) > strlen($bigBundled['html']), 'Watermark : gros HTML + gros SVG préservé intégralement');
+
+// --- Régression : HTML autonome avec chaînes JS <img src>, favicon, blob: et CDN ne doit pas réclamer de ZIP
+$selfHtml = '<!DOCTYPE html><html><head><title>Self</title><link rel="icon" href="favicon.ico"><script src="https://cdn.example.test/lib.js"></script></head><body><img src="blob:https://example.test/1"><script>const tpl = `<img src="local.png"><link rel="stylesheet" href="a.css">`;</script></body></html>';
+$selfBundled = Bundler::fromHtmlString($selfHtml);
+t($selfBundled['warnings'] === [], 'Bundler : HTML autonome sans ressources externes locales ne déclenche pas l’alerte ZIP');
+
+// --- Régression : HTML avec vraie ressource locale manquante signale bien l'avertissement une fois
+$missingLocal = Bundler::fromHtmlString('<!DOCTYPE html><html><head><link rel="stylesheet" href="styles/app.css"></head><body></body></html>');
+t(count($missingLocal['warnings']) === 1, 'Bundler : HTML avec CSS local séparé signale un avertissement clair');
+
 // --- Limitation progressive par IP : 5 échecs -> 15 min, +3 -> 1 h, +1 -> 5 h
 $ipA = '203.0.113.10';
 $ipB = '203.0.113.20';
