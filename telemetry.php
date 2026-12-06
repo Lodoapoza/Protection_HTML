@@ -53,17 +53,8 @@ try {
         http_response_code(403);
         exit;
     }
-    $row = Db::one('SELECT lic_id, telemetry, revoked_at, reinstated_at, revoke_msg FROM licenses WHERE lic_id = ?', [$lic]);
-    header('Content-Type: application/json');
-    // Jeton valide mais licence absente = licence supprimée -> révoquée ; ou révoquée explicitement.
-    if ($row === null || (int) $row['revoked_at'] > 0) {
-        if ($row !== null) {
-            Db::run('INSERT INTO telemetry(lic_id, ts, event, country, tz, ip_anon, fp, ua) VALUES(?,?,?,?,?,?,?,?)', [$lic, time(), 'blocked', '', '', anon_ip((string) ($_SERVER['REMOTE_ADDR'] ?? '')), '', 'revoked']);
-        }
-        echo json_encode(Lic::statusReply($lic, true, $row === null ? 1 : (int) $row['revoked_at'], $keys['sk'], $row === null ? '' : (string) $row['revoke_msg']));
-        exit;
-    }
-    if ((int) $row['telemetry'] !== 1) {
+    $row = Db::one('SELECT telemetry FROM licenses WHERE lic_id = ?', [$lic]);
+    if ($row === null || (int) $row['telemetry'] !== 1) {
         http_response_code(403);
         exit;
     }
@@ -92,7 +83,8 @@ try {
     if (random_int(1, 100) === 1) {
         Db::run('DELETE FROM telemetry WHERE ts < ?', [time() - 180 * 86400]);
     }
-    echo json_encode(Lic::statusReply($lic, false, (int) $row['reinstated_at'], $keys['sk']));
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => 1]);
     // Répond avant le travail d'alerte (le client n'attend jamais).
     if (function_exists('fastcgi_finish_request')) {
         fastcgi_finish_request();

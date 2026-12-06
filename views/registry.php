@@ -9,9 +9,8 @@ $now = time();
 $activeCount = 0;
 $alertCount = 0;
 foreach ($rows as $r) {
-    $isRev = (int) $r['revoked_at'] > 0;
     $isExp = (int) $r['exp_current'] < $now;
-    if ($isRev || $isExp) {
+    if ($isExp) {
         $alertCount++;
     } else {
         $activeCount++;
@@ -21,7 +20,7 @@ foreach ($rows as $r) {
 <div class="tiles">
   <div class="tile"><span class="tile-l">Total licences</span><span class="tile-n"><?= count($rows) ?></span></div>
   <div class="tile ok"><span class="tile-l">Actives</span><span class="tile-n"><?= $activeCount ?></span></div>
-  <div class="tile <?= $alertCount > 0 ? 'warn' : '' ?>"><span class="tile-l">Expirées / révoquées</span><span class="tile-n"><?= $alertCount ?></span></div>
+  <div class="tile <?= $alertCount > 0 ? 'warn' : '' ?>"><span class="tile-l">Expirées</span><span class="tile-n"><?= $alertCount ?></span></div>
 </div>
 
 <section class="card">
@@ -43,10 +42,10 @@ foreach ($rows as $r) {
   <div class="table-wrap"><table id="reg-table">
     <thead><tr><th>Date</th><th>Client</th><th>Produit</th><th>ID licence</th><th>Expiration actuelle</th><th>Variante</th><th>Télém.</th><th></th></tr></thead>
     <tbody>
-    <?php foreach ($rows as $r): $exp = (int) $r['exp_current']; $revoked = (int) $r['revoked_at'] > 0; ?>
-      <tr<?= $revoked ? ' class="row-bad"' : '' ?>>
+    <?php foreach ($rows as $r): $exp = (int) $r['exp_current']; ?>
+      <tr>
         <td data-l="Date"><?= h(fmt_ts((int) $r['created_at'])) ?></td>
-        <td data-l="Client"><strong><?= h($r['client']) ?></strong><?= $revoked ? ' <span class="badge bad">Révoquée</span>' : '' ?></td>
+        <td data-l="Client"><strong><?= h($r['client']) ?></strong></td>
         <td data-l="Produit"><?= h($r['product']) ?></td>
         <td data-l="ID"><code><?= h($r['lic_id']) ?></code></td>
         <td data-l="Expiration"><span class="badge <?= $exp < $now ? 'bad' : ($exp < $now + 30 * 86400 ? 'warn' : 'good') ?>"><?= h(fmt_ts($exp)) ?></span></td>
@@ -54,23 +53,6 @@ foreach ($rows as $r) {
         <td data-l="Télémétrie"><?= (int) $r['telemetry'] ? 'oui' : 'non' ?></td>
         <td>
           <div class="td-actions">
-            <?php if ((int) $r['telemetry']): ?>
-            <?php if ($revoked): ?>
-            <form method="post" action="index.php?tab=registry" class="rev">
-              <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="lic_id" value="<?= h($r['lic_id']) ?>">
-              <p class="small muted">Message : <?= h($r['revoke_msg']) ?></p>
-              <button class="btn small" name="action" value="reinstate_license" type="submit">Rétablir</button>
-            </form>
-            <?php else: ?>
-            <details class="rev"><summary>Révoquer</summary>
-              <form method="post" action="index.php?tab=registry" autocomplete="off">
-                <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="revoke_license"><input type="hidden" name="lic_id" value="<?= h($r['lic_id']) ?>">
-                <textarea name="message" rows="3" maxlength="400" required placeholder="Message affiché au client"></textarea>
-                <button class="btn small danger" type="submit">Révoquer la licence</button>
-              </form>
-            </details>
-            <?php endif; ?>
-            <?php endif; ?>
             <details class="del"><summary>Supprimer</summary>
               <form method="post" action="index.php?tab=registry" autocomplete="off">
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="delete_license"><input type="hidden" name="lic_id" value="<?= h($r['lic_id']) ?>">

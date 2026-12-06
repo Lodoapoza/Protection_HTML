@@ -12,7 +12,7 @@ $eyebrows = [
 $subtitles = [
     'generate' => 'Chiffrez, filigranez et horodatez une application web autonome en un fichier local.',
     'renew' => 'Émettez des clés d’activation signées Ed25519 utilisables hors-ligne.',
-    'registry' => 'Consultez les licences délivrées, révoquez à distance ou identifiez l’origine d’une fuite.',
+    'registry' => 'Consultez les licences délivrées ou identifiez l’origine d’une fuite.',
     'telemetry' => 'Surveillez les ouvertures, détectez les anomalies multi-appareils et configurez vos alertes.',
     'security' => 'Protégez l’accès administrateur par mot de passe fort et double authentification TOTP.',
 ];

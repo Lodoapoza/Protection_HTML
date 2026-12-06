@@ -90,68 +90,6 @@
     } catch (e) {}
   }
 
-  /* ---- révocation à distance : verdict signé par le serveur (Ed25519), contrôle silencieux en arrière-plan ---- */
-  var CSS = ''; try { var st = document.querySelector('style'); CSS = st ? st.textContent : ''; } catch (e) {}
-  var DEFAULT_REV = 'Cette licence a été désactivée par l’éditeur.';
-  function verdict(r) {
-    try {
-      if (!r || typeof r.t !== 'number') return null;
-      var m = (r.r === 1 ? 'REVOKE|' + C.lic + '|' + r.t + '|' + String(r.m || '') : 'OK|' + C.lic + '|' + r.t);
-      return nacl.sign.detached.verify(enc(m), b64d(r.s), b64d(T.pk)) ? r : null;
-    } catch (e) { return null; }
-  }
-  function storedRevoke() {
-    try { var r = JSON.parse(store('pw.rev.' + C.lic) || 'null'); return r && r.r === 1 ? verdict(r) : null; } catch (e) { return null; }
-  }
-  function revoked(v) {
-    v = v || storedRevoke() || {};
-    var box = document.createElement('div');
-    if (C.ct) { var ct = document.createElement('p'); ct.className = 'pw-small'; ct.textContent = 'Contact : ' + C.ct; box.appendChild(ct); }
-    show('Licence révoquée', v.m || DEFAULT_REV, box);
-  }
-  /* Remplace une page déjà affichée par l'écran « révoquée » (verdict reçu après l'ouverture). */
-  function hardRevoke(v) {
-    try { if (storedRevoke()) { location.reload(); return; } } catch (e) {}
-    document.open();
-    document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Licence</title><style>' + CSS +
-      '</style></head><body><div id="pw-ui" class="on"><div class="pw-card"><h1 id="pw-h"></h1><p id="pw-m"></p><div id="pw-x"></div></div></div></body></html>');
-    document.close();
-    revoked(v);
-  }
-  var revokedNow = null;
-  /* Contrôle en ligne : jamais bloquant (max 2000 ms d'attente avant affichage), avec repli HTTP->HTTPS. */
-  function postCheck(url) {
-    var s = window.screen || {};
-    var raw = [navigator.userAgent, navigator.language, s.width + 'x' + s.height, s.colorDepth, navigator.hardwareConcurrency, navigator.platform, new Date().getTimezoneOffset()].join('|');
-    var fp = hex(nacl.hash(enc(raw))).slice(0, 16);
-    var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
-    return fetch(url, {
-      method: 'POST',
-      cache: 'no-store',
-      body: JSON.stringify({ l: C.lic, t: C.tt, e: 'open', f: fp, z: tz, c: rolled ? 1 : 0 })
-    }).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    });
-  }
-  function remoteCheck(onRevoked, onSettled) {
-    var done = function () { if (onSettled) { var f = onSettled; onSettled = null; f(); } };
-    if (!C.tm || typeof fetch !== 'function') { done(); return; }
-    try {
-      postCheck(C.tm).catch(function () {
-        if (/^http:\/\//i.test(C.tm)) {
-          return postCheck(C.tm.replace(/^http:\/\//i, 'https://'));
-        }
-        throw new Error('net');
-      }).then(function (j) {
-        var v = verdict(j), cur = storedRevoke();
-        if (v && v.r === 1) { store('pw.rev.' + C.lic, JSON.stringify(v)); revokedNow = v; onRevoked(v); }
-        else if (v && v.r === 0 && cur && v.t > cur.t) { store('pw.rev.' + C.lic, ''); if (onRevoked.reinstated) onRevoked.reinstated(); }
-        done();
-      }).catch(function () { done(); });
-    } catch (e) { done(); }
-  }
-
   function blocked(exp) {
     ping('blocked');
     var box = document.createElement('div');
@@ -185,10 +123,7 @@
     show('Licence expirée', C.blk || 'Votre licence a expiré.\nVeuillez contacter Glocal INNOV pour obtenir une clé de renouvellement.', box);
   }
 
-  var unlocked = false;
   function unlock() {
-    if (unlocked || revokedNow) return;
-    unlocked = true;
     try {
       var mask = nacl.hash(new Uint8Array(Array.prototype.concat.call([].slice.call(P), [].slice.call(S)))).subarray(0, 32);
       var wk = b64d(T.k), key = new Uint8Array(32);
@@ -199,7 +134,6 @@
       if (typeof DecompressionStream === 'undefined') return show('Navigateur trop ancien', 'Utilisez une version récente de Chrome, Edge, Firefox ou Safari.');
       var stream = new Blob([plain]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
       new Response(stream).text().then(function (html) {
-        if (revokedNow) return;
         if (!html || !html.trim()) return show('Fichier invalide', 'Le contenu déchiffré est vide.');
         document.open(); document.write(html); document.close();
       }, function () { show('Fichier invalide', 'Décompression impossible.'); });
@@ -209,19 +143,10 @@
   }
 
   var exp = effectiveExp();
-  var late = function (v) { if (unlocked) hardRevoke(v); else revoked(v); };
-  if (storedRevoke()) {
-    revoked();
-    ping('blocked');
-    remoteCheck(function () {}); // un rétablissement éventuel est lu en silence
-    var chk = setInterval(function () { if (!storedRevoke()) { clearInterval(chk); location.reload(); } }, 1500);
-  } else if (now > exp) {
+  if (now > exp) {
     blocked(exp);
-  } else if (!C.tm) {
-    unlock();
   } else {
-    // Attend au plus 2000 ms la réponse du serveur avant d'afficher (évite que document.open() annule fetch sur connexion froide, sans jamais bloquer hors-ligne).
-    var tOut = setTimeout(unlock, 2000);
-    remoteCheck(late, function () { clearTimeout(tOut); unlock(); });
+    ping('open');
+    unlock();
   }
 })();
