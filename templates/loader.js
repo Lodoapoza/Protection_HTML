@@ -219,8 +219,8 @@
   } else if (!C.tm) {
     unlock();
   } else {
-    // Attend au plus 550 ms la réponse du serveur avant d'afficher (évite que document.open() annule fetch, sans jamais bloquer hors-ligne).
-    var tOut = setTimeout(unlock, 550);
+    // Attend au plus 1200 ms la réponse du serveur avant d'afficher (évite que document.open() annule fetch, sans jamais bloquer hors-ligne).
+    var tOut = setTimeout(unlock, 1200);
     remoteCheck(late, function () { clearTimeout(tOut); unlock(); });
   }
 })();
