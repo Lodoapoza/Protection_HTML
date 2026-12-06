@@ -111,6 +111,7 @@
   }
   /* Remplace une page déjà affichée par l'écran « révoquée » (verdict reçu après l'ouverture). */
   function hardRevoke(v) {
+    try { if (storedRevoke()) { location.reload(); return; } } catch (e) {}
     document.open();
     document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Licence</title><style>' + CSS +
       '</style></head><body><div id="pw-ui" class="on"><div class="pw-card"><h1 id="pw-h"></h1><p id="pw-m"></p><div id="pw-x"></div></div></div></body></html>');
@@ -118,7 +119,7 @@
     revoked(v);
   }
   var revokedNow = null;
-  /* Contrôle en ligne : jamais bloquant (max 550 ms d'attente avant affichage), avec repli HTTP->HTTPS. */
+  /* Contrôle en ligne : jamais bloquant (max 2000 ms d'attente avant affichage), avec repli HTTP->HTTPS. */
   function postCheck(url) {
     var s = window.screen || {};
     var raw = [navigator.userAgent, navigator.language, s.width + 'x' + s.height, s.colorDepth, navigator.hardwareConcurrency, navigator.platform, new Date().getTimezoneOffset()].join('|');
@@ -219,8 +220,8 @@
   } else if (!C.tm) {
     unlock();
   } else {
-    // Attend au plus 1200 ms la réponse du serveur avant d'afficher (évite que document.open() annule fetch, sans jamais bloquer hors-ligne).
-    var tOut = setTimeout(unlock, 1200);
+    // Attend au plus 2000 ms la réponse du serveur avant d'afficher (évite que document.open() annule fetch sur connexion froide, sans jamais bloquer hors-ligne).
+    var tOut = setTimeout(unlock, 2000);
     remoteCheck(late, function () { clearTimeout(tOut); unlock(); });
   }
 })();
