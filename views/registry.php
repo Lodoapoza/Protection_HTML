@@ -42,7 +42,7 @@ foreach ($rows as $r) {
   <div class="table-wrap"><table id="reg-table">
     <thead><tr><th>Date</th><th>Client</th><th>Produit</th><th>ID licence</th><th>Expiration actuelle</th><th>Variante</th><th>Télém.</th><th></th></tr></thead>
     <tbody>
-    <?php foreach ($rows as $r): $exp = (int) $r['exp_current']; ?>
+    <?php foreach ($rows as $r): $exp = (int) $r['exp_current']; $hasOrig = Originals::exists((string) ($r['original_path'] ?? '')); ?>
       <tr>
         <td data-l="Date"><?= h(fmt_ts((int) $r['created_at'])) ?></td>
         <td data-l="Client"><strong><?= h($r['client']) ?></strong></td>
@@ -53,11 +53,14 @@ foreach ($rows as $r) {
         <td data-l="Télémétrie"><?= (int) $r['telemetry'] ? 'oui' : 'non' ?></td>
         <td>
           <div class="td-actions">
+            <?php if ($hasOrig): ?>
+            <a class="btn small" href="download_original.php?lic_id=<?= h(urlencode($r['lic_id'])) ?>">Original</a>
+            <?php endif; ?>
             <details class="del"><summary>Supprimer</summary>
               <form method="post" action="index.php?tab=registry" autocomplete="off">
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="delete_license"><input type="hidden" name="lic_id" value="<?= h($r['lic_id']) ?>">
                 <p class="small">Le fichier déjà livré continuera de s’ouvrir jusqu’à son expiration. Cette licence ne pourra plus être renouvelée ni identifiée en cas de fuite.</p>
-                <?php if (Originals::exists((string) ($r['original_path'] ?? ''))): ?>
+                <?php if ($hasOrig): ?>
                 <div class="del-orig">
                   <p class="small"><strong>Voulez-vous aussi supprimer le fichier original ?</strong></p>
                   <label class="small"><input type="radio" name="delete_original" value="0" checked> Non, conserver le fichier original</label>
