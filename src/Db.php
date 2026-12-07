@@ -117,6 +117,10 @@ SQL);
         }
         if ($v < 3) {
             $pdo->exec("CREATE TABLE IF NOT EXISTS login_locks (ip TEXT PRIMARY KEY, fails INTEGER NOT NULL DEFAULT 0, stage INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0); PRAGMA user_version = 3;");
+            $v = 3;
+        }
+        if ($v < 4) {
+            $pdo->exec("ALTER TABLE licenses ADD COLUMN original_path TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 4;");
         }
     }
 }

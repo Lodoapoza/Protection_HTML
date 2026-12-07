@@ -1,7 +1,7 @@
 <?php
 defined('PW_APP') or exit;
 
-use PW\Db;
+use PW\{Db, Originals};
 
 /** @var string $csrf @var array<string,mixed>|null $scanResult @var string $scanName */
 $rows = Db::all('SELECT * FROM licenses ORDER BY created_at DESC LIMIT 1000');
@@ -57,6 +57,13 @@ foreach ($rows as $r) {
               <form method="post" action="index.php?tab=registry" autocomplete="off">
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="delete_license"><input type="hidden" name="lic_id" value="<?= h($r['lic_id']) ?>">
                 <p class="small">Le fichier déjà livré continuera de s’ouvrir jusqu’à son expiration. Cette licence ne pourra plus être renouvelée ni identifiée en cas de fuite.</p>
+                <?php if (Originals::exists((string) ($r['original_path'] ?? ''))): ?>
+                <div class="del-orig">
+                  <p class="small"><strong>Voulez-vous aussi supprimer le fichier original ?</strong></p>
+                  <label class="small"><input type="radio" name="delete_original" value="0" checked> Non, conserver le fichier original</label>
+                  <label class="small"><input type="radio" name="delete_original" value="1"> Oui, supprimer le fichier original</label>
+                </div>
+                <?php endif; ?>
                 <input name="confirm" required placeholder="Tapez <?= h($r['lic_id']) ?>">
                 <button class="btn small danger" type="submit">Supprimer définitivement</button>
               </form>

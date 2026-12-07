@@ -20,6 +20,7 @@ AddType application/javascript .js
 <IfModule mod_alias.c>
   RedirectMatch 404 /\.git
   RedirectMatch 404 ^/Protection_HTML(/|$)
+  RedirectMatch 404 ^/Fichiers(%20|\s)Originaux(/|$)
 </IfModule>
 
 # Le service worker doit toujours être revalidé

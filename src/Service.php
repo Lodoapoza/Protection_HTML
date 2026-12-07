@@ -61,12 +61,18 @@ final class Service
             'contact' => $contact, 'tm' => $telUrl, 'tt' => $telemetry ? $tt : '', 'titulaire' => $titulaire,
         ], $plain, $keys);
 
-        Db::run(
-            'INSERT INTO licenses(lic_id, client, product, created_at, exp_initial, exp_current, variant, author, company, contact, telemetry, block_msg, prefix, tel_token, source_name, out_bytes, warnings)
-             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-            [$lic, $client, $product, time(), $exp, $exp, Builder::VARIANT, $author, $company, $contact, $telemetry ? 1 : 0,
-                $block, $prefix, $tt, mb_substr($srcName, 0, 200), strlen($html), implode("\n", $bundle['warnings'])]
-        );
+        $origPath = Originals::save($srcPath, $client, $lic, $srcName);
+        try {
+            Db::run(
+                'INSERT INTO licenses(lic_id, client, product, created_at, exp_initial, exp_current, variant, author, company, contact, telemetry, block_msg, prefix, tel_token, source_name, out_bytes, warnings, original_path)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                [$lic, $client, $product, time(), $exp, $exp, Builder::VARIANT, $author, $company, $contact, $telemetry ? 1 : 0,
+                    $block, $prefix, $tt, mb_substr($srcName, 0, 200), strlen($html), implode("\n", $bundle['warnings']), $origPath]
+            );
+        } catch (\Throwable $e) {
+            Originals::delete($origPath);
+            throw $e;
+        }
 
         return [
             'html' => $html,

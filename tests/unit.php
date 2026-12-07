@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Tests unitaires sans framework. Usage : PW_DATA_DIR=/tmp/pwunit php tests/unit.php */
 require __DIR__ . '/../src/bootstrap.php';
 
-use PW\{Auth, Bundler, Keys, Lic, Totp, Watermark, Legal};
+use PW\{Auth, Bundler, Keys, Lic, Originals, Totp, Watermark, Legal};
 
 $fails = 0;
 function t(bool $c, string $m): void { global $fails; echo ($c ? 'PASS ' : 'FAIL ') . $m . "\n"; if (!$c) { $fails++; } }
@@ -138,6 +138,39 @@ t(Auth::lockRemaining($t3 + 1, $ipA) === 18000, 'Auth IP : récidive suivante ->
 
 Auth::clearLock($ipA);
 t(Auth::lockRemaining($t3 + 1, $ipA) === 0, 'Auth IP : succès réinitialise le compteur');
+
+// --- Archivage des fichiers originaux dans "Fichiers Originaux/<Entreprise>/"
+$origBase = sys_get_temp_dir() . '/pwunit_orig_' . bin2hex(random_bytes(4));
+putenv('PW_ORIGINALS_DIR=' . $origBase);
+$src1 = sys_get_temp_dir() . '/pw_orig_src1.html';
+$src2 = sys_get_temp_dir() . '/pw_orig_src2.html';
+file_put_contents($src1, '<!doctype html><html><body><h1>Original 1</h1></body></html>');
+file_put_contents($src2, '<!doctype html><html><body><h1>Original 2</h1></body></html>');
+
+$r1 = PW\Service::generate([
+    'product' => 'Prod A', 'client' => 'Entreprise Alpha / Mali',
+    'expiry' => time() + 86400, 'telemetry' => false,
+], $src1, 'app.html');
+$r2 = PW\Service::generate([
+    'product' => 'Prod B', 'client' => 'Entreprise Alpha / Mali',
+    'expiry' => time() + 86400, 'telemetry' => false,
+], $src2, 'app.html');
+
+$row1 = PW\Db::one('SELECT original_path FROM licenses WHERE lic_id = ?', [$r1['lic']]);
+$row2 = PW\Db::one('SELECT original_path FROM licenses WHERE lic_id = ?', [$r2['lic']]);
+$p1 = (string) ($row1['original_path'] ?? '');
+$p2 = (string) ($row2['original_path'] ?? '');
+$compDir = $origBase . '/Entreprise Alpha - Mali';
+
+t(is_file($origBase . '/.htaccess') && str_contains((string) file_get_contents($origBase . '/.htaccess'), 'Deny from all'), 'Originaux : .htaccess bloque l’accès HTTP');
+t($p1 !== '' && $p2 !== '' && $p1 !== $p2, 'Originaux : deux fichiers pour la même entreprise ont des chemins distincts');
+t(Originals::exists($p1) && Originals::exists($p2) && is_dir($compDir), 'Originaux : fichiers archivés dans le sous-dossier entreprise');
+t(file_get_contents((string) Originals::resolve($p1)) === file_get_contents($src1), 'Originaux : contenu conservé à l’identique');
+t(Originals::resolve('../etc/passwd') === null && !Originals::delete('../../x'), 'Originaux : traversal bloqué');
+
+t(Originals::delete($p1) && !Originals::exists($p1) && is_dir($compDir), 'Originaux : suppression du 1er fichier conserve le dossier client (non vide)');
+t(Originals::delete($p2) && !Originals::exists($p2) && !is_dir($compDir), 'Originaux : suppression du dernier fichier supprime aussi le dossier client vide');
+@unlink($src1); @unlink($src2); @unlink($origBase . '/.htaccess'); @rmdir($origBase);
 
 echo $fails === 0 ? "\nTOUS LES TESTS UNITAIRES PASSENT\n" : "\n$fails ÉCHEC(S)\n";
 exit($fails ? 1 : 0);

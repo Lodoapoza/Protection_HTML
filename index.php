@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/src/bootstrap.php';
 
-use PW\{Alerts, Auth, Db, Keys, Lic, Scanner, Service, Settings};
+use PW\{Alerts, Auth, Db, Keys, Lic, Originals, Scanner, Service, Settings};
 
 Auth::secureHeaders();
 Auth::require();
@@ -55,6 +55,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($id === '' || Lic::normalizeId((string) ($_POST['confirm'] ?? '')) !== $id) {
                     throw new InvalidArgumentException('Confirmation incorrecte : tapez exactement l’ID de la licence.');
                 }
+                $row = Db::one('SELECT original_path FROM licenses WHERE lic_id = ?', [$id]);
+                if ($row === null) {
+                    throw new InvalidArgumentException('Licence introuvable.');
+                }
                 $pdo = Db::pdo();
                 $pdo->beginTransaction();
                 $n = Db::run('DELETE FROM licenses WHERE lic_id = ?', [$id])->rowCount();
@@ -65,7 +69,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($n === 0) {
                     throw new InvalidArgumentException('Licence introuvable.');
                 }
-                Auth::flash('ok', 'Licence ' . $id . ' supprimée.');
+                $origPath = (string) ($row['original_path'] ?? '');
+                $wantDelOrig = ($_POST['delete_original'] ?? '0') === '1';
+                $msg = 'Licence ' . $id . ' supprimée.';
+                if ($origPath !== '' && Originals::exists($origPath)) {
+                    if ($wantDelOrig && Originals::delete($origPath)) {
+                        $msg = 'Licence ' . $id . ' et fichier original supprimés.';
+                    } else {
+                        $msg = 'Licence ' . $id . ' supprimée (fichier original conservé).';
+                    }
+                }
+                Auth::flash('ok', $msg);
                 header('Location: index.php?tab=registry');
                 exit;
 
